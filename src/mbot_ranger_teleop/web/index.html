@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>mBot Ranger Teleop</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #14181f; --muted: #5b6573; --line: #d9dde3;
+    --accent: #1a6dff; --ok: #1a8f4c; --bad: #c8302b; --stop: #c8302b; --stop-ink: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11141a; --panel: #1b2029; --ink: #e8ebf0; --muted: #98a2b0; --line: #2d3541;
+      --accent: #5b9bff; --ok: #4cc98a; --bad: #ff6b66; --stop: #e5473f; --stop-ink: #ffffff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; gap: 14px; max-width: 520px; margin-inline: auto;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  }
+  h1 { font-size: 1.15rem; margin: 0; }
+  .status { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line); font-size: .85rem; color: var(--muted);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); }
+  .pill.on .dot { background: var(--ok); }
+  .pill.on { color: var(--ink); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  #pad { position: relative; height: 240px; touch-action: none; }
+  #pad .hint { position: absolute; inset: auto 0 8px 0; text-align: center; font-size: .8rem; color: var(--muted); pointer-events: none; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .row label { flex: 0 0 auto; color: var(--muted); font-size: .9rem; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .readout { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .85rem; display: flex; justify-content: space-between; }
+  button#stop {
+    width: 100%; padding: 18px; font-size: 1.2rem; font-weight: 700; letter-spacing: .06em;
+    border: 0; border-radius: 14px; background: var(--stop); color: var(--stop-ink); cursor: pointer;
+  }
+  button#stop:active { filter: brightness(.9); }
+  small { color: var(--muted); }
+  #camera-view { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: contain; background: #080a0d; border-radius: 10px; }
+  .camera-title { margin: 0 0 10px; font-size: 1rem; }
+</style>
+</head>
+<body>
+  <h1>mBot Ranger Teleop</h1>
+
+  <div class="status">
+    <span class="pill" id="p-ros"><span class="dot"></span>Web link</span>
+    <span class="pill" id="p-bot"><span class="dot"></span>Robot (Bluetooth)</span>
+    <span class="pill" id="p-pad"><span class="dot"></span>Gamepad</span>
+  </div>
+
+  <div class="panel" id="pad"><div class="hint">Drag to drive. Release to stop.</div></div>
+
+  <div class="panel">
+    <div class="row">
+      <label for="speed">Speed</label>
+      <input id="speed" type="range" min="10" max="100" value="50">
+      <span id="speedv">50%</span>
+    </div>
+    <div class="readout" style="margin-top:10px">
+      <span>forward <b id="lin">0.00</b> m/s</span>
+      <span>turn <b id="ang">0.00</b> rad/s</span>
+    </div>
+  </div>
+
+  <button id="stop">STOP</button>
+  <section class="panel" aria-label="Raspberry Pi camera">
+    <h2 class="camera-title">Camera</h2>
+    <img id="camera-view" alt="Live Raspberry Pi camera feed" />
+  </section>
+  <small>Keyboard: arrow keys or WASD to drive, space to stop. The robot also stops by itself if this page loses its connection.</small>
+
+<script src="roslib.min.js"></script>
+<script src="nipplejs.js"></script>
+<script>
+  // These must match the bridge's max_linear and max_angular parameters.
+  const MAX_LIN = 0.5;   // m/s at full stick
+  const MAX_ANG = 2.0;   // rad/s at full stick
+  const PUBLISH_MS = 100;
+  const ZERO_TICKS_AFTER_RELEASE = 5;
+
+  const $ = (id) => document.getElementById(id);
+  const wsUrl = `ws://${location.hostname}:9090`;
+  // Served by web_video_server from the ROS camera topic.
+  $("camera-view").src = `http://${location.hostname}:8081/stream?topic=/camera/image_raw&type=mjpeg`;
+
+  let ros = null, cmdVel = null, connected = false;
+  let stick = { x: 0, y: 0 };            // joystick, -1..1
+  const keys = new Set();
+  let zeroTicksLeft = 0;
+
+  function setPill(id, on) { $(id).classList.toggle("on", !!on); }
+
+  function connect() {
+    ros = new ROSLIB.Ros({ url: wsUrl });
+    ros.on("connection", () => {
+      connected = true; setPill("p-ros", true);
+      cmdVel = new ROSLIB.Topic({ ros, name: "/cmd_vel", messageType: "geometry_msgs/Twist" });
+      new ROSLIB.Topic({ ros, name: "/mbot/connected", messageType: "std_msgs/Bool" })
+        .subscribe((m) => setPill("p-bot", m.data));
+    });
+    const lost = () => {
+      connected = false; setPill("p-ros", false); setPill("p-bot", false);
+      setTimeout(connect, 2000);
+    };
+    ros.on("close", lost);
+    ros.on("error", () => {});  // 'close' follows and handles the retry
+  }
+
+  function keyboardVector() {
+    const up = keys.has("ArrowUp") || keys.has("w"), down = keys.has("ArrowDown") || keys.has("s");
+    const left = keys.has("ArrowLeft") || keys.has("a"), right = keys.has("ArrowRight") || keys.has("d");
+    return { x: (right ? 1 : 0) - (left ? 1 : 0), y: (up ? 1 : 0) - (down ? 1 : 0) };
+  }
+
+  // Gamepad: left stick, up/down = forward/back, left/right = turn; speed proportional to how far it is pushed.
+  const PAD_DEADZONE = 0.12;
+  function dz(v) {
+    const a = Math.abs(v);
+    return a < PAD_DEADZONE ? 0 : Math.max(-1, Math.min(1, Math.sign(v) * (a - PAD_DEADZONE) / (1 - PAD_DEADZONE)));
+  }
+  function gamepadVector() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      if (p.buttons[1] && p.buttons[1].pressed) { emergencyStop(); return 0; }   // B / circle = stop
+      const y = dz(-(p.axes[1] || 0));                                            // stick up is -1
+      const x = dz(p.axes[0] || 0);                                               // stick right is +1
+      if (x !== 0 || y !== 0) return { x, y };
+    }
+    return null;
+  }
+  window.addEventListener("gamepadconnected", () => setPill("p-pad", true));
+  window.addEventListener("gamepaddisconnected", () => { setPill("p-pad", false); emergencyStop(); });
+
+  function currentTwist() {
+    const scale = Number($("speed").value) / 100;
+    const g = gamepadVector();
+    if (g) return { lin: g.y * MAX_LIN * scale, ang: -g.x * MAX_ANG * scale };  // same mapping as the on-screen stick
+    const k = keyboardVector();
+    const v = (stick.x || stick.y) ? stick : k;
+    return { lin: v.y * MAX_LIN * scale, ang: -v.x * MAX_ANG * scale };  // stick right = clockwise = negative z
+  }
+
+  function publish(lin, ang) {
+    $("lin").textContent = lin.toFixed(2);
+    $("ang").textContent = ang.toFixed(2);
+    if (!connected || !cmdVel) return;
+    cmdVel.publish(new ROSLIB.Message({
+      linear: { x: lin, y: 0, z: 0 }, angular: { x: 0, y: 0, z: ang },
+    }));
+  }
+
+  function emergencyStop() {
+    stick = { x: 0, y: 0 }; keys.clear();
+    zeroTicksLeft = ZERO_TICKS_AFTER_RELEASE;
+    publish(0, 0);
+  }
+
+  setInterval(() => {
+    const { lin, ang } = currentTwist();
+    if (lin !== 0 || ang !== 0) { zeroTicksLeft = ZERO_TICKS_AFTER_RELEASE; publish(lin, ang); }
+    else if (zeroTicksLeft > 0) { zeroTicksLeft--; publish(0, 0); }
+  }, PUBLISH_MS);
+
+  // Joystick
+  const joy = nipplejs.create({
+    zone: $("pad"), mode: "static", position: { left: "50%", top: "50%" },
+    color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#1a6dff", size: 170,
+  });
+  joy.on("move", (_, d) => {
+    const mag = Math.min(d.distance / 85, 1);
+    stick = { x: d.vector.x * mag, y: d.vector.y * mag };
+  });
+  joy.on("end", () => { stick = { x: 0, y: 0 }; });
+
+  // Controls
+  $("speed").addEventListener("input", (e) => { $("speedv").textContent = e.target.value + "%"; });
+  $("stop").addEventListener("click", emergencyStop);
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") { e.preventDefault(); emergencyStop(); return; }
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","w","a","s","d"].includes(k)) { e.preventDefault(); keys.add(k); }
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+
+  // Stop whenever the page is hidden or loses focus.
+  document.addEventListener("visibilitychange", () => { if (document.hidden) emergencyStop(); });
+  window.addEventListener("blur", emergencyStop);
+  window.addEventListener("pagehide", emergencyStop);
+
+  connect();
+</script>
+</body>
+</html>

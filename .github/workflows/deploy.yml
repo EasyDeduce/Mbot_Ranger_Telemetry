@@ -1,0 +1,87 @@
+name: Deploy to Raspberry Pi
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/mbot_ranger_teleop/**"
+      - "deploy/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rpi-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install test dependency
+        run: python -m pip install pytest
+
+      - name: Run package tests
+        working-directory: src/mbot_ranger_teleop
+        run: python -m pytest test/
+
+  deploy:
+    name: Deploy to Raspberry Pi
+    needs: test
+    runs-on: ubuntu-latest
+    environment: raspberry-pi
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          RPI_SSH_KEY: ${{ secrets.RPI_SSH_KEY }}
+          RPI_KNOWN_HOSTS: ${{ secrets.RPI_KNOWN_HOSTS }}
+        run: |
+          test -n "$RPI_SSH_KEY"
+          test -n "$RPI_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$RPI_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$RPI_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Copy package to Raspberry Pi
+        env:
+          RPI_HOST: ${{ secrets.RPI_HOST }}
+          RPI_USER: ${{ secrets.RPI_USER }}
+          RPI_PORT: ${{ vars.RPI_PORT }}
+        run: |
+          test -n "$RPI_HOST"
+          test -n "$RPI_USER"
+          RPI_PORT="${RPI_PORT:-22}"
+          rsync -az --delete \
+            -e "ssh -p $RPI_PORT" \
+            src/mbot_ranger_teleop/ \
+            "$RPI_USER@$RPI_HOST:mbot_ws/src/mbot_ranger_teleop/"
+          rsync -az \
+            -e "ssh -p $RPI_PORT" \
+            deploy/ \
+            "$RPI_USER@$RPI_HOST:mbot_ws/deploy/"
+
+      - name: Build and restart service
+        env:
+          RPI_HOST: ${{ secrets.RPI_HOST }}
+          RPI_USER: ${{ secrets.RPI_USER }}
+          RPI_PORT: ${{ vars.RPI_PORT }}
+        run: |
+          RPI_PORT="${RPI_PORT:-22}"
+          ssh -p "$RPI_PORT" "$RPI_USER@$RPI_HOST" \
+            'set -e; source /opt/ros/jazzy/setup.bash; cd "$HOME/mbot_ws"; colcon build --symlink-install --packages-select mbot_ranger_teleop; mkdir -p "$HOME/.config/systemd/user"; install -m 644 deploy/mbot-ranger-teleop.service "$HOME/.config/systemd/user/mbot-ranger-teleop.service"; systemctl --user daemon-reload; systemctl --user enable --now mbot-ranger-teleop.service; systemctl --user restart mbot-ranger-teleop.service'

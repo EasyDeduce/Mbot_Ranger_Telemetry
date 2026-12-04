@@ -72,6 +72,59 @@ only for `mbot_scan` and `transport:=ble`.) If you work inside a virtualenv, bui
 `python3 -m colcon build --symlink-install`; plain `colcon` records the system Python
 in each script's first line, so a venv's packages are not found at run time.
 
+## Continuous deployment to a Raspberry Pi
+
+The GitHub Actions workflow runs the package tests and, when they pass, copies the
+package to the Pi, builds it in `~/mbot_ws`, and restarts a user-level systemd service.
+It deploys on pushes to `main` that change the package, deployment files, or workflow;
+you can also start it from the Actions tab with **Run workflow**.
+
+### Prepare the Pi once
+
+Use the Ubuntu 24.04 ARM64 / ROS 2 Jazzy setup described above. Install `colcon` if
+it is not already present, create the workspace, and add the robot address to the
+deploy user's environment file:
+
+```bash
+sudo apt install python3-colcon-common-extensions
+mkdir -p ~/mbot_ws/src ~/.config/systemd/user
+cat > ~/.config/mbot-ranger-teleop.env <<'EOF'
+MBOT_ADDRESS=00:1B:10:60:0C:8D
+EOF
+chmod 600 ~/.config/mbot-ranger-teleop.env
+sudo loginctl enable-linger "$USER"
+```
+
+Replace the example Bluetooth address with the address paired to your robot. Add the
+GitHub Actions SSH public key to the deploy user's `~/.ssh/authorized_keys`. The deploy
+user must be able to run `colcon build` and `systemctl --user` without `sudo`. The
+workflow installs and enables the user service on the first successful deployment.
+
+### Configure GitHub Actions
+
+In the repository's **Settings → Secrets and variables → Actions**, add these repository
+secrets:
+
+| Name | Value |
+| --- | --- |
+| `RPI_HOST` | Pi hostname or reachable IP address |
+| `RPI_USER` | Linux account on the Pi used for deployment |
+| `RPI_SSH_KEY` | Private SSH key matching the public key installed above |
+| `RPI_KNOWN_HOSTS` | Verified SSH host key line for the Pi |
+
+Optionally add the Actions variable `RPI_PORT` if SSH does not use port 22. Populate
+`RPI_KNOWN_HOSTS` with the Pi's host key (for example, from `ssh-keyscan -p 22
+<pi-host>`), and verify its fingerprint against the Pi before trusting it. Keep the Pi
+reachable from GitHub-hosted runners; if it is only reachable on your LAN, this workflow
+needs a self-hosted runner on the Pi instead.
+
+Useful service commands on the Pi:
+
+```bash
+systemctl --user status mbot-ranger-teleop.service
+journalctl --user -u mbot-ranger-teleop.service -f
+```
+
 ## Pair once
 
 ```bash

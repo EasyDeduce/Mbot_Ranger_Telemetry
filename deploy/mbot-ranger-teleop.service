@@ -1,0 +1,14 @@
+[Unit]
+Description=mBot Ranger browser teleoperation
+After=network-online.target bluetooth.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/mbot-ranger-teleop.env
+ExecStart=/bin/bash -lc "source /opt/ros/jazzy/setup.bash && source %h/mbot_ws/install/setup.bash && exec ros2 launch mbot_ranger_teleop teleop.launch.py address=$MBOT_ADDRESS"
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

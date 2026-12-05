@@ -76,7 +76,7 @@ in each script's first line, so a venv's packages are not found at run time.
 
 The GitHub Actions workflow runs the package tests on GitHub-hosted infrastructure,
 then deploys on the Pi itself using a self-hosted runner. It copies the package to
-`~/mbot_ws`, builds it, and restarts a user-level systemd service on pushes to `main`
+`~/mbot_ws/src`, builds from that source directory, and restarts a user-level systemd service on pushes to `main`
 that change the package, deployment files, or workflow. You can also start it from the
 Actions tab with **Run workflow**.
 

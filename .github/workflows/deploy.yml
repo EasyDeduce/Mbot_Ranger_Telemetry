@@ -56,7 +56,7 @@ jobs:
           set -e
           source /opt/ros/jazzy/setup.bash
           cd "$HOME/mbot_ws"
-          colcon build --symlink-install --packages-select mbot_ranger_teleop
+          colcon build --base-paths src --symlink-install --packages-select mbot_ranger_teleop
           chmod 755 deploy/start-teleop.sh
           mkdir -p "$HOME/.config/systemd/user"
           install -m 644 deploy/mbot-ranger-teleop.service "$HOME/.config/systemd/user/mbot-ranger-teleop.service"

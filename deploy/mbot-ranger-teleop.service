@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=%h/.config/mbot-ranger-teleop.env
-ExecStart=/bin/bash -lc "source /opt/ros/jazzy/setup.bash && source %h/mbot_ws/install/setup.bash && exec ros2 launch mbot_ranger_teleop teleop.launch.py address=$MBOT_ADDRESS"
+ExecStart=%h/mbot_ws/deploy/start-teleop.sh
 Restart=on-failure
 RestartSec=5
 

@@ -74,10 +74,11 @@ in each script's first line, so a venv's packages are not found at run time.
 
 ## Continuous deployment to a Raspberry Pi
 
-The GitHub Actions workflow runs the package tests and, when they pass, copies the
-package to the Pi, builds it in `~/mbot_ws`, and restarts a user-level systemd service.
-It deploys on pushes to `main` that change the package, deployment files, or workflow;
-you can also start it from the Actions tab with **Run workflow**.
+The GitHub Actions workflow runs the package tests on GitHub-hosted infrastructure,
+then deploys on the Pi itself using a self-hosted runner. It copies the package to
+`~/mbot_ws`, builds it, and restarts a user-level systemd service on pushes to `main`
+that change the package, deployment files, or workflow. You can also start it from the
+Actions tab with **Run workflow**.
 
 ### Prepare the Pi once
 
@@ -87,6 +88,7 @@ deploy user's environment file:
 
 ```bash
 sudo apt install python3-colcon-common-extensions
+sudo apt install rsync
 mkdir -p ~/mbot_ws/src ~/.config/systemd/user
 cat > ~/.config/mbot-ranger-teleop.env <<'EOF'
 MBOT_ADDRESS=00:1B:10:60:0C:8D
@@ -95,28 +97,23 @@ chmod 600 ~/.config/mbot-ranger-teleop.env
 sudo loginctl enable-linger "$USER"
 ```
 
-Replace the example Bluetooth address with the address paired to your robot. Add the
-GitHub Actions SSH public key to the deploy user's `~/.ssh/authorized_keys`. The deploy
-user must be able to run `colcon build` and `systemctl --user` without `sudo`. The
-workflow installs and enables the user service on the first successful deployment.
+Replace the example Bluetooth address with the address paired to your robot. The runner
+and user service should run as the same account (`srao` in this setup), so the workflow
+can build the workspace and restart the user service without `sudo`.
 
-### Configure GitHub Actions
+### Register the Pi as a self-hosted runner
 
-In the repository's **Settings → Secrets and variables → Actions**, add these repository
-secrets:
+In the GitHub repository, open **Settings → Actions → Runners → New self-hosted runner**.
+Choose **Linux** and **ARM64**, then follow the commands GitHub displays on the Pi. During
+configuration, add the custom runner label `rpi`. Install the runner as a service for the
+same Linux account that owns `~/mbot_ws` and the user-level systemd service. Confirm that
+the runner appears online before pushing a deployment commit.
 
-| Name | Value |
-| --- | --- |
-| `RPI_HOST` | Pi hostname or reachable IP address |
-| `RPI_USER` | Linux account on the Pi used for deployment |
-| `RPI_SSH_KEY` | Private SSH key matching the public key installed above |
-| `RPI_KNOWN_HOSTS` | Verified SSH host key line for the Pi |
-
-Optionally add the Actions variable `RPI_PORT` if SSH does not use port 22. Populate
-`RPI_KNOWN_HOSTS` with the Pi's host key (for example, from `ssh-keyscan -p 22
-<pi-host>`), and verify its fingerprint against the Pi before trusting it. Keep the Pi
-reachable from GitHub-hosted runners; if it is only reachable on your LAN, this workflow
-needs a self-hosted runner on the Pi instead.
+Restrict this runner to this repository and avoid running untrusted pull request code on
+it. The deployment workflow only runs for pushes to `main` or a manually started run.
+With this setup, GitHub's runner makes an outbound connection, so the Pi does not need a
+public IP address and the `RPI_HOST`, `RPI_USER`, `RPI_SSH_KEY`, and `RPI_KNOWN_HOSTS`
+secrets are not used.
 
 Useful service commands on the Pi:
 

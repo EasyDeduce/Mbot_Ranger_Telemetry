@@ -39,49 +39,28 @@ jobs:
   deploy:
     name: Deploy to Raspberry Pi
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, ARM64, rpi]
     environment: raspberry-pi
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Configure SSH
-        env:
-          RPI_SSH_KEY: ${{ secrets.RPI_SSH_KEY }}
-          RPI_KNOWN_HOSTS: ${{ secrets.RPI_KNOWN_HOSTS }}
+      - name: Copy package into the ROS workspace
         run: |
-          test -n "$RPI_SSH_KEY"
-          test -n "$RPI_KNOWN_HOSTS"
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$RPI_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$RPI_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Copy package to Raspberry Pi
-        env:
-          RPI_HOST: ${{ secrets.RPI_HOST }}
-          RPI_USER: ${{ secrets.RPI_USER }}
-          RPI_PORT: ${{ vars.RPI_PORT }}
-        run: |
-          test -n "$RPI_HOST"
-          test -n "$RPI_USER"
-          RPI_PORT="${RPI_PORT:-22}"
-          rsync -az --delete \
-            -e "ssh -p $RPI_PORT" \
-            src/mbot_ranger_teleop/ \
-            "$RPI_USER@$RPI_HOST:mbot_ws/src/mbot_ranger_teleop/"
-          rsync -az \
-            -e "ssh -p $RPI_PORT" \
-            deploy/ \
-            "$RPI_USER@$RPI_HOST:mbot_ws/deploy/"
+          mkdir -p "$HOME/mbot_ws/src/mbot_ranger_teleop" "$HOME/mbot_ws/deploy"
+          rsync -az --delete src/mbot_ranger_teleop/ "$HOME/mbot_ws/src/mbot_ranger_teleop/"
+          rsync -az deploy/ "$HOME/mbot_ws/deploy/"
 
       - name: Build and restart service
-        env:
-          RPI_HOST: ${{ secrets.RPI_HOST }}
-          RPI_USER: ${{ secrets.RPI_USER }}
-          RPI_PORT: ${{ vars.RPI_PORT }}
         run: |
-          RPI_PORT="${RPI_PORT:-22}"
-          ssh -p "$RPI_PORT" "$RPI_USER@$RPI_HOST" \
-            'set -e; source /opt/ros/jazzy/setup.bash; cd "$HOME/mbot_ws"; colcon build --symlink-install --packages-select mbot_ranger_teleop; mkdir -p "$HOME/.config/systemd/user"; install -m 644 deploy/mbot-ranger-teleop.service "$HOME/.config/systemd/user/mbot-ranger-teleop.service"; systemctl --user daemon-reload; systemctl --user enable --now mbot-ranger-teleop.service; systemctl --user restart mbot-ranger-teleop.service'
+          set -e
+          source /opt/ros/jazzy/setup.bash
+          cd "$HOME/mbot_ws"
+          colcon build --symlink-install --packages-select mbot_ranger_teleop
+          chmod 755 deploy/start-teleop.sh
+          mkdir -p "$HOME/.config/systemd/user"
+          install -m 644 deploy/mbot-ranger-teleop.service "$HOME/.config/systemd/user/mbot-ranger-teleop.service"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          systemctl --user daemon-reload
+          systemctl --user enable --now mbot-ranger-teleop.service
+          systemctl --user restart mbot-ranger-teleop.service

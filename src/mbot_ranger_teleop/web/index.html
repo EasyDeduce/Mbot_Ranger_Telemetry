@@ -45,7 +45,7 @@
   }
   button#stop:active { filter: brightness(.9); }
   small { color: var(--muted); }
-  #camera-view { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: contain; background: #080a0d; border-radius: 10px; }
+  #camera-view { width: 100%; display: block; aspect-ratio: 16 / 9; object-fit: contain; background: #080a0d; border-radius: 10px; }
   .camera-title { margin: 0 0 10px; font-size: 1rem; }
 </style>
 </head>
@@ -90,8 +90,8 @@
 
   const $ = (id) => document.getElementById(id);
   const wsUrl = `ws://${location.hostname}:9090`;
-  // Served by web_video_server from the ROS camera topic.
-  $("camera-view").src = `http://${location.hostname}:8081/stream?topic=/camera/image_raw&type=mjpeg`;
+  // Multipart MJPEG served by the local rpicam TCP-to-HTTP relay.
+  $("camera-view").src = `http://${location.hostname}:8081/stream.mjpg`;
 
   let ros = null, cmdVel = null, connected = false;
   let stick = { x: 0, y: 0 };            // joystick, -1..1

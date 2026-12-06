@@ -3,7 +3,7 @@
 <package format="3">
   <name>mbot_ranger_teleop</name>
   <version>0.1.0</version>
-  <description>Browser teleoperation of a Makeblock mBot Ranger over Bluetooth LE, via ROS 2 and rosbridge.</description>
+  <description>Browser teleoperation of a Makeblock mBot Ranger over Bluetooth RFCOMM with a Raspberry Pi camera.</description>
   <maintainer email="you@example.com">You</maintainer>
   <license>MIT</license>
 
@@ -11,8 +11,6 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>rosbridge_server</exec_depend>
-  <exec_depend>camera_ros</exec_depend>
-  <exec_depend>web_video_server</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

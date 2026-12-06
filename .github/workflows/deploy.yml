@@ -1,12 +1,6 @@
 name: Deploy to Raspberry Pi
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/mbot_ranger_teleop/**"
-      - "deploy/**"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -62,5 +56,6 @@ jobs:
           install -m 644 deploy/mbot-ranger-teleop.service "$HOME/.config/systemd/user/mbot-ranger-teleop.service"
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           systemctl --user daemon-reload
-          systemctl --user enable --now mbot-ranger-teleop.service
-          systemctl --user restart mbot-ranger-teleop.service
+          systemctl --user disable mbot-ranger-teleop.service || true
+          systemctl --user stop mbot-ranger-teleop.service
+          systemctl --user start mbot-ranger-teleop.service

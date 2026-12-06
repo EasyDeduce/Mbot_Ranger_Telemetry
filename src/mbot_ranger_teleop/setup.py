@@ -18,11 +18,12 @@ setup(
     zip_safe=True,
     maintainer="You",
     maintainer_email="you@example.com",
-    description="Browser teleoperation of a Makeblock mBot Ranger over BLE via ROS 2.",
+    description="Browser teleoperation of a Makeblock mBot Ranger with a Raspberry Pi camera.",
     license="MIT",
     entry_points={
         "console_scripts": [
             "bridge = mbot_ranger_teleop.bridge_node:main",
+            "mjpeg_server = mbot_ranger_teleop.mjpeg_server:main",
             "mbot_scan = mbot_ranger_teleop.scan:main",
             "mbot_test = mbot_ranger_teleop.motor_test:main",
         ],

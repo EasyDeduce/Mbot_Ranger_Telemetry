@@ -6,7 +6,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -17,7 +17,12 @@ def generate_launch_description():
     return LaunchDescription(
         [
             DeclareLaunchArgument("web_port", default_value="8080"),
-            DeclareLaunchArgument("camera", default_value="true", description="Start the Raspberry Pi libcamera node"),
+            DeclareLaunchArgument("camera", default_value="true", description="Start rpicam-vid and the MJPEG HTTP relay"),
+            DeclareLaunchArgument("camera_tcp_port", default_value="8888"),
+            DeclareLaunchArgument("camera_http_port", default_value="8081"),
+            DeclareLaunchArgument("camera_width", default_value="1280"),
+            DeclareLaunchArgument("camera_height", default_value="720"),
+            DeclareLaunchArgument("camera_framerate", default_value="24"),
             DeclareLaunchArgument("transport", default_value="rfcomm", description="rfcomm (classic, works) or ble"),
             DeclareLaunchArgument("address", default_value="", description="robot's classic Bluetooth address, e.g. 00:1B:10:60:0C:8D"),
             DeclareLaunchArgument("max_speed", default_value="150", description="motor units, 0-255"),
@@ -51,18 +56,28 @@ def generate_launch_description():
                 output="screen",
                 parameters=[{"port": 9090}],
             ),
-            Node(
-                package="camera_ros",
-                executable="camera_node",
-                name="camera",
+            ExecuteProcess(
+                cmd=[
+                    "rpicam-vid", "-t", "0", "--codec", "mjpeg",
+                    "--width", LaunchConfiguration("camera_width"),
+                    "--height", LaunchConfiguration("camera_height"),
+                    "--framerate", LaunchConfiguration("camera_framerate"),
+                    "--listen", "-o",
+                    PythonExpression(
+                        ["'tcp://127.0.0.1:' + '", LaunchConfiguration("camera_tcp_port"), "'"]
+                    ),
+                ],
                 output="screen",
                 condition=IfCondition(LaunchConfiguration("camera")),
             ),
-            Node(
-                package="web_video_server",
-                executable="web_video_server",
+            ExecuteProcess(
+                cmd=[
+                    "mjpeg_server",
+                    "--source-host", "127.0.0.1",
+                    "--source-port", LaunchConfiguration("camera_tcp_port"),
+                    "--http-port", LaunchConfiguration("camera_http_port"),
+                ],
                 output="screen",
-                parameters=[{"port": 8081}],
                 condition=IfCondition(LaunchConfiguration("camera")),
             ),
             ExecuteProcess(

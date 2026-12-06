@@ -1,16 +1,16 @@
-# mbot_ranger_teleop
+﻿# mbot_ranger_teleop
 
 Drive a Makeblock mBot Ranger from any phone or laptop browser on your WiFi.
 
 ```
 Browser (any device on the WiFi)
-   │  http://<rpi-ip>:8080      page
-   │  ws://<rpi-ip>:9090        rosbridge
-   │  http://<rpi-ip>:8081      camera MJPEG stream
-   ▼
+   â”‚  http://<rpi-ip>:8080      page
+   â”‚  ws://<rpi-ip>:9090        rosbridge
+   â”‚  http://<rpi-ip>:8081/stream.mjpg  camera feed
+   â–¼
 Ubuntu 24.04 ARM64 Raspberry Pi, ROS 2 Jazzy
-   rosbridge_server ──► /cmd_vel ──► bridge node ──classic Bluetooth (RFCOMM)──► Ranger (Me Auriga)
-   camera_ros ──► /camera/image_raw ──► web_video_server ──► browser
+   rosbridge_server â”€â”€â–º /cmd_vel â”€â”€â–º bridge node â”€â”€classic Bluetooth (RFCOMM)â”€â”€â–º Ranger (Me Auriga)
+   rpicam-vid â”€â”€TCP/MJPEG on loopback:8888â”€â”€â–º MJPEG HTTP relay:8081 â”€â”€â–º browser
 ```
 
 The Ranger keeps its **factory firmware** (confirmed on one robot: it reports version
@@ -41,86 +41,29 @@ module's **classic Bluetooth serial port**.
 
 ## Raspberry Pi compatibility and install
 
-The package is architecture-independent Python and should build on a 64-bit Raspberry Pi
-running Ubuntu 24.04 ARM64 with ROS 2 Jazzy. The current development environment is
-x86_64, so the Pi, Bluetooth adapter, and camera stack have not been tested here. Use a
-Pi model supported by Ubuntu 24.04 ARM64; a 32-bit OS or Raspberry Pi OS is not the
-documented ROS Jazzy target. Bluetooth classic/RFCOMM must be available and enabled on
-the Pi.
+The package is architecture-independent Python and is intended for a 64-bit Raspberry Pi
+running Ubuntu 24.04 ARM64 with ROS 2 Jazzy. It has been exercised on a Raspberry Pi 5
+with a Camera Module v2 and classic Bluetooth Ranger. Use a Pi model supported by Ubuntu
+24.04 ARM64; a 32-bit OS or Raspberry Pi OS is not the documented ROS Jazzy target.
+Bluetooth classic/RFCOMM must be available and enabled on the Pi.
 
-The camera is launched through ROS 2 `camera_ros` (libcamera), then streamed from the
-`/camera/image_raw` ROS topic by `web_video_server`. This is intended for supported
-libcamera Raspberry Pi camera modules. Verify that your specific module and Ubuntu image
-expose it through libcamera; the legacy Raspberry Pi camera stack may not work. The page
-uses the same host as the web server and camera MJPEG endpoint on port 8081.
+The camera uses Raspberry Pi's `rpicam-vid` directly. Its raw MJPEG/TCP output stays on
+loopback; a small Python standard-library relay wraps JPEG frames in HTTP multipart MJPEG
+for the browser. This avoids building `camera_ros`, publishing raw ROS images, and running
+`web_video_server`. The camera must pass a real `cam` capture test before ROS teleop can
+stream it.
 
-```bash
-sudo apt update
-sudo apt install ros-jazzy-rosbridge-server ros-jazzy-camera-ros \
-  ros-jazzy-web-video-server bluez
+The Pi runtime needs ROS 2 Jazzy, `rosbridge_server`, BlueZ, colcon, rsync, and the
+already-tested `rpicam-vid` package. The app and MJPEG relay use Python's standard library;
+there is no camera ROS workspace or pip install. The clean setup and deployment guide
+below gives the exact apt commands, cleanup, and build sequence.
 
-mkdir -p ~/projects/mbot_ws/src
-tar xzf mbot_ranger_teleop.tar.gz -C ~/projects/mbot_ws/src
-cd ~/projects/mbot_ws
-source /opt/ros/jazzy/setup.bash          # setup.zsh if you use zsh
-colcon build --symlink-install
-source install/setup.bash
-```
+## Fresh install, cleanup, services, and deep dive
 
-No Python packages are needed for the default classic transport. (`bleak` is needed
-only for `mbot_scan` and `transport:=ble`.) If you work inside a virtualenv, build with
-`python3 -m colcon build --symlink-install`; plain `colcon` records the system Python
-in each script's first line, so a venv's packages are not found at run time.
-
-## Continuous deployment to a Raspberry Pi
-
-The GitHub Actions workflow runs the package tests on GitHub-hosted infrastructure,
-then deploys on the Pi itself using a self-hosted runner. It copies the package to
-`~/mbot_ws/src`, builds from that source directory, and restarts a user-level systemd service on pushes to `main`
-that change the package, deployment files, or workflow. You can also start it from the
-Actions tab with **Run workflow**.
-
-### Prepare the Pi once
-
-Use the Ubuntu 24.04 ARM64 / ROS 2 Jazzy setup described above. Install `colcon` if
-it is not already present, create the workspace, and add the robot address to the
-deploy user's environment file:
-
-```bash
-sudo apt install python3-colcon-common-extensions
-sudo apt install rsync
-mkdir -p ~/mbot_ws/src ~/.config/systemd/user
-cat > ~/.config/mbot-ranger-teleop.env <<'EOF'
-MBOT_ADDRESS=00:1B:10:60:0C:8D
-EOF
-chmod 600 ~/.config/mbot-ranger-teleop.env
-sudo loginctl enable-linger "$USER"
-```
-
-Replace the example Bluetooth address with the address paired to your robot. The runner
-and user service should run as the same account (`srao` in this setup), so the workflow
-can build the workspace and restart the user service without `sudo`.
-
-### Register the Pi as a self-hosted runner
-
-In the GitHub repository, open **Settings → Actions → Runners → New self-hosted runner**.
-Choose **Linux** and **ARM64**, then follow the commands GitHub displays on the Pi. During
-configuration, add the custom runner label `rpi`. Install the runner as a service for the
-same Linux account that owns `~/mbot_ws` and the user-level systemd service. Confirm that
-the runner appears online before pushing a deployment commit.
-
-Restrict this runner to this repository and avoid running untrusted pull request code on
-it. The deployment workflow only runs for pushes to `main` or a manually started run.
-With this setup, GitHub's runner makes an outbound connection, so the Pi does not need a
-public IP address and the `RPI_HOST`, `RPI_USER`, `RPI_SSH_KEY`, and `RPI_KNOWN_HOSTS`
-secrets are not used.
-
-Useful service commands on the Pi:
-
-```bash
-systemctl --user status mbot-ranger-teleop.service
-journalctl --user -u mbot-ranger-teleop.service -f
-```
+The full Pi 5 clean-start guide is in [docs/PI5_CLEAN_SETUP_DEEP_DIVE.md](../../docs/PI5_CLEAN_SETUP_DEEP_DIVE.md).
+It covers old-service/runner cleanup, a fresh lightweight camera and ROS setup, on-demand
+GitHub deployments, service commands, every CLI flag, and the camera/HTTP/ROS/RFCOMM packet
+paths.
 
 ## Pair once
 
@@ -163,7 +106,7 @@ as the example, so replace it with yours.
    8080, 8081, and 9090 if UFW is enabled:
    `sudo ufw allow 8080/tcp && sudo ufw allow 8081/tcp && sudo ufw allow 9090/tcp`.
 
-To run teleoperation without a camera (or before installing the camera packages), use
+To run teleoperation without a camera (or before installing `rpicam-apps`), use
 `ros2 launch mbot_ranger_teleop teleop.launch.py address:=<BT_ADDRESS> camera:=false`.
 
 ## Parameters
@@ -173,7 +116,11 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `transport` | rfcomm | `rfcomm` (classic, works) or `ble` |
-| `camera` | true | Start the libcamera ROS node and MJPEG server; set false to disable |
+| `camera` | true | Start `rpicam-vid` and the local TCP-to-HTTP MJPEG relay; set false to disable |
+| `camera_tcp_port` | 8888 | Loopback-only raw MJPEG TCP source port |
+| `camera_http_port` | 8081 | HTTP multipart MJPEG port used by the browser |
+| `camera_width`, `camera_height` | 1280, 720 | Encoded video dimensions |
+| `camera_framerate` | 24 | Encoded frames per second |
 | `address` | empty | Robot's classic Bluetooth address. Required for `rfcomm` |
 | `channel` | 1 | RFCOMM channel (node parameter only) |
 | `max_speed` | 150 | Motor units at full stick, 0 to 255 |
@@ -190,8 +137,8 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 - `/cmd_vel` (`geometry_msgs/Twist`) in: `linear.x` forward, `angular.z` counter-clockwise.
   Other ROS tools such as `teleop_twist_keyboard` also work.
 - `/mbot/connected` (`std_msgs/Bool`) out: true while the Bluetooth link is up.
-- `/camera/image_raw` (`sensor_msgs/Image`) from `camera_ros`; `web_video_server` serves
-  the browser feed at `http://<rpi-ip>:8081/stream?topic=/camera/image_raw&type=mjpeg`.
+- Camera feed: `http://<rpi-ip>:8081/stream.mjpg` (multipart MJPEG over HTTP). Camera
+  data is not a ROS topic; raw camera TCP is bound to Pi loopback on port 8888.
 
 ## Limits, and what to build next
 

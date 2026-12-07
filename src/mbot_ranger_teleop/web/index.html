@@ -28,7 +28,8 @@
   .nav button { display:flex; align-items:center; gap:12px; width:100%; border:0; border-radius:10px; padding:10px 12px; background:transparent; color:#696c66; text-align:left; cursor:pointer; transition:.16s ease; }
   .nav button:hover { color:var(--ink); background:#f0f1ec; }
   .nav button.active { background:#e9eddf; color:var(--ink); font-weight:700; }
-  .nav-icon { width:19px; text-align:center; font-size:15px; }
+  .nav-icon { width:19px; height:19px; display:grid; place-items:center; color:#74776f; }
+  .nav-icon svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
   .nav-tag { margin-left:auto; color:#969890; font-size:9px; letter-spacing:.08em; text-transform:uppercase; }
   .sidebar-bottom { margin-top:auto; padding:14px 12px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; }
   .sidebar-bottom b { color:var(--ink); font-weight:600; }
@@ -99,7 +100,8 @@
   .notice.warn { background:#fffaf0; border-color:#eee1bf; }
   .mode-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .mode-card { min-height:140px; border:1px solid var(--line); border-radius:14px; background:#fff; padding:17px; text-align:left; }
-  .mode-card .mode-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:#f0f1ec; margin-bottom:12px; font-size:16px; }
+  .mode-card .mode-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:#f0f1ec; margin-bottom:12px; color:#4d5049; }
+  .mode-icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
   .mode-card p { margin-top:5px; color:var(--muted); font-size:11px; }
   .mode-card.soon { background:#fafaf8; color:#777; }
   .badge { display:inline-flex; align-items:center; border-radius:99px; padding:4px 8px; background:#f0f1ec; color:#66695f; font-size:9px; font-weight:750; letter-spacing:.09em; text-transform:uppercase; }
@@ -155,18 +157,18 @@
     <div>
       <div class="nav-label">Workspace</div>
       <nav class="nav" aria-label="Dashboard modes">
-        <button class="active" data-view="control"><span class="nav-icon">âŒ</span>Controller</button>
-        <button data-view="replay"><span class="nav-icon">â†»</span>Path replay</button>
-        <button data-view="line"><span class="nav-icon">âŒ</span>Line follower<span class="nav-tag">Sensor</span></button>
-        <button data-view="avoid"><span class="nav-icon">â—«</span>Obstacle avoid<span class="nav-tag">Sensor</span></button>
-        <button data-view="analytics"><span class="nav-icon">â–¤</span>Analytics</button>
+        <button class="active" data-view="control"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m5 9 7 3 7-3M12 12v8"/></svg></span>Controller</button>
+        <button data-view="replay"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 11.8-3"/></svg></span>Path replay</button>
+        <button data-view="line"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 20c0-4 5-4 5-8s-5-4-5-8M14 20c0-4 5-4 5-8s-5-4-5-8"/></svg></span>Line follower<span class="nav-tag">Sensor</span></button>
+        <button data-view="avoid"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 12h3m10 0h3M7 8a6 6 0 0 1 10 0M7 16a6 6 0 0 0 10 0"/><circle cx="12" cy="12" r="1"/></svg></span>Obstacle avoid<span class="nav-tag">Sensor</span></button>
+        <button data-view="analytics"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg></span>Analytics</button>
       </nav>
     </div>
     <div>
       <div class="nav-label">In development</div>
       <nav class="nav" aria-label="Future modes">
-        <button data-view="vslam"><span class="nav-icon">âŒ—</span>Visual SLAM<span class="nav-tag">Soon</span></button>
-        <button data-view="learning"><span class="nav-icon">âœ³</span>Guided learning<span class="nav-tag">Soon</span></button>
+        <button data-view="vslam"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span>Visual SLAM<span class="nav-tag">Soon</span></button>
+        <button data-view="learning"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3zM19 16v5m-2.5-2.5h5"/></svg></span>Guided learning<span class="nav-tag">Soon</span></button>
       </nav>
     </div>
     <div class="sidebar-bottom">Robot <b>mBot Ranger</b><br>Transport <b>Bluetooth RFCOMM</b></div>
@@ -202,17 +204,17 @@
 
         <div class="grid">
           <article class="card">
-            <div class="card-head"><div><div class="kicker">Live vision</div><h2>Camera feed</h2><p class="sub" id="camera-state">Waiting for camera statusâ€¦</p></div><label class="toggle" title="Toggle Raspberry Pi camera"><input id="camera-toggle" type="checkbox" disabled><span class="toggle-track"></span></label></div>
-            <div class="camera-frame"><img id="camera-view" alt="Raspberry Pi live MJPEG feed"><div class="camera-overlay"><span class="camera-badge">1280 Ã— 720</span><span class="camera-badge">24 FPS</span></div></div>
+            <div class="card-head"><div><div class="kicker">Live vision</div><h2>Camera feed</h2><p class="sub" id="camera-state">Waiting for camera status...</p></div><label class="toggle" title="Toggle Raspberry Pi camera"><input id="camera-toggle" type="checkbox" disabled><span class="toggle-track"></span></label></div>
+            <div class="camera-frame"><img id="camera-view" alt="Raspberry Pi live MJPEG feed"><div class="camera-overlay"><span class="camera-badge">1280 x 720</span><span class="camera-badge">24 FPS</span></div></div>
             <div class="status-line" style="margin-top:11px"><i class="dot" id="camera-dot"></i><span id="camera-health">Camera stream status unknown</span></div>
           </article>
           <article class="card">
             <div class="card-head"><div><div class="kicker">Available modes</div><h2>Autonomy & data</h2></div><span class="badge">2 ready</span></div>
             <div class="mode-grid">
-              <button class="mode-card" data-open="replay"><span class="mode-icon">â†»</span><h3>Path replay</h3><p>Record and repeat timed drive commands.</p></button>
-              <button class="mode-card" data-open="analytics"><span class="mode-icon">â–¤</span><h3>Data analytics</h3><p>Sensor stream and simple filters.</p></button>
-              <div class="mode-card soon"><span class="mode-icon">âŒ</span><h3>Line follower</h3><p>Waiting for IR telemetry decoder.</p></div>
-              <div class="mode-card soon"><span class="mode-icon">â—«</span><h3>Obstacle avoid</h3><p>Waiting for ultrasonic telemetry.</p></div>
+              <button class="mode-card" data-open="replay"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 9a7 7 0 0 1 12-3l2 6M4 12l2 6a7 7 0 0 0 12-3"/></svg></span><h3>Path replay</h3><p>Record and repeat timed drive commands.</p></button>
+              <button class="mode-card" data-open="analytics"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg></span><h3>Data analytics</h3><p>Sensor stream and simple filters.</p></button>
+              <div class="mode-card soon"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M5 20c0-4 5-4 5-8s-5-4-5-8M14 20c0-4 5-4 5-8s-5-4-5-8"/></svg></span><h3>Line follower</h3><p>Waiting for IR telemetry decoder.</p></div>
+              <div class="mode-card soon"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M4 12h3m10 0h3M7 8a6 6 0 0 1 10 0M7 16a6 6 0 0 0 10 0"/><circle cx="12" cy="12" r="1"/></svg></span><h3>Obstacle avoid</h3><p>Waiting for ultrasonic telemetry.</p></div>
             </div>
           </article>
           <div class="notice"><strong>Sensor status:</strong> this firmware integration currently publishes Bluetooth link state only. IR and ultrasonic values are not yet decoded, so autonomous sensor modes stay locked.</div>
@@ -234,18 +236,18 @@
     </section>
 
     <section class="view" id="view-line">
-      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Line follower</h2><p class="sub">IR channels must be decoded from the Ranger firmware before this mode can run.</p></div><span class="badge soon">Sensor integration required</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">IR left</span><strong>â€”</strong><span class="sub">No telemetry source</span></div><div class="sensor-card"><span class="kicker">IR right</span><strong>â€”</strong><span class="sub">No telemetry source</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Not armed.</strong> Line tracking and path mapping require live IR values and wheel odometry. No readings are simulated.</div><button class="button" disabled style="margin-top:14px">Start line following</button></article>
+      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Line follower</h2><p class="sub">IR channels must be decoded from the Ranger firmware before this mode can run.</p></div><span class="badge soon">Sensor integration required</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">IR left</span><strong>--</strong><span class="sub">No telemetry source</span></div><div class="sensor-card"><span class="kicker">IR right</span><strong>--</strong><span class="sub">No telemetry source</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Not armed.</strong> Line tracking and path mapping require live IR values and wheel odometry. No readings are simulated.</div><button class="button" disabled style="margin-top:14px">Start line following</button></article>
     </section>
 
     <section class="view" id="view-avoid">
-      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Obstacle avoidance</h2><p class="sub">Always-right wall-following strategy.</p></div><span class="badge soon">Sensor integration required</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic front</span><strong>â€”</strong><span class="sub">No range telemetry</span></div><div class="sensor-card"><span class="kicker">Ultrasonic side</span><strong>â€”</strong><span class="sub">No range telemetry</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Not armed.</strong> The Ranger's ultrasonic and IR request/reply packets are not implemented in the current bridge. Avoidance will remain disabled until actual sensor values are confirmed.</div><button class="button" disabled style="margin-top:14px">Start always-right avoidance</button></article>
+      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Obstacle avoidance</h2><p class="sub">Always-right wall-following strategy.</p></div><span class="badge soon">Sensor integration required</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic front</span><strong>--</strong><span class="sub">No range telemetry</span></div><div class="sensor-card"><span class="kicker">Ultrasonic side</span><strong>--</strong><span class="sub">No range telemetry</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Not armed.</strong> The Ranger's ultrasonic and IR request/reply packets are not implemented in the current bridge. Avoidance will remain disabled until actual sensor values are confirmed.</div><button class="button" disabled style="margin-top:14px">Start always-right avoidance</button></article>
     </section>
 
     <section class="view" id="view-analytics">
       <div class="grid">
         <article class="card"><div class="card-head"><div><div class="kicker">Telemetry explorer</div><h2>Data analytics</h2><p class="sub">Filters apply to live JSON telemetry on <code>/mbot/telemetry</code>.</p></div><span class="badge" id="telemetry-state">Waiting for sensor data</span></div>
-          <div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic</span><strong>â€”</strong><span class="sub">Decoder not implemented</span></div><div class="sensor-card"><span class="kicker">IR array</span><strong>â€”</strong><span class="sub">Decoder not implemented</span></div></div>
-          <div class="divider"></div><div class="filter-row"><input class="field" id="filter-name" placeholder="Sensor name containsâ€¦"><select class="field" id="filter-op"><option value="any">Any value</option><option value="gt">Value greater than</option><option value="lt">Value less than</option><option value="eq">Value equals</option></select><input class="field" id="filter-value" type="number" placeholder="Threshold"><button class="button" id="filter-clear">Clear</button></div>
+          <div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic</span><strong>--</strong><span class="sub">Decoder not implemented</span></div><div class="sensor-card"><span class="kicker">IR array</span><strong>--</strong><span class="sub">Decoder not implemented</span></div></div>
+          <div class="divider"></div><div class="filter-row"><input class="field" id="filter-name" placeholder="Sensor name contains..."><select class="field" id="filter-op"><option value="any">Any value</option><option value="gt">Value greater than</option><option value="lt">Value less than</option><option value="eq">Value equals</option></select><input class="field" id="filter-value" type="number" placeholder="Threshold"><button class="button" id="filter-clear">Clear</button></div>
           <div class="spark-panel"><div class="spark-head"><span>Filtered value trend</span><span id="trend-summary">Waiting for numeric samples</span></div><svg id="telemetry-sparkline" viewBox="0 0 600 72" preserveAspectRatio="none" role="img" aria-label="Sensor value sparkline"><defs><linearGradient id="spark-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#b8e04a"/><stop offset="1" stop-color="#b8e04a" stop-opacity="0"/></linearGradient></defs><path id="sparkline-area"></path><polyline id="sparkline-path"></polyline></svg></div>
           <div style="overflow:auto"><table class="data-table"><thead><tr><th>Time</th><th>Sensor</th><th>Value</th><th>Unit</th></tr></thead><tbody id="telemetry-rows"><tr><td colspan="4" class="empty">No sensor telemetry has been received.</td></tr></tbody></table></div>
         </article>
@@ -253,8 +255,8 @@
       </div>
     </section>
 
-    <section class="view" id="view-vslam"><article class="card"><div class="coming"><div><div class="coming-mark">âŒ—</div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Visual SLAM</h2><p class="sub" style="max-width:430px;margin:8px auto 0">Reserved for the onboard ESP32-CAM. Camera calibration, image transport, pose estimation, and map persistence are not connected yet.</p></div></div></article></section>
-    <section class="view" id="view-learning"><article class="card"><div class="coming"><div><div class="coming-mark">âœ³</div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Guided reinforcement learning</h2><p class="sub" style="max-width:430px;margin:8px auto 0">A future mode for recording a human demonstration, training a policy, and replaying it with safety limits. Current path replay is timed command playback, not learned behavior.</p></div></div></article></section>
+     <section class="view" id="view-vslam"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Visual SLAM</h2><p class="sub" style="max-width:430px;margin:8px auto 0">Reserved for the onboard ESP32-CAM. Camera calibration, image transport, pose estimation, and map persistence are not connected yet.</p></div></div></article></section>
+     <section class="view" id="view-learning"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3zM19 16v5m-2.5-2.5h5"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Guided reinforcement learning</h2><p class="sub" style="max-width:430px;margin:8px auto 0">A future mode for recording a human demonstration, training a policy, and replaying it with safety limits. Current path replay is timed command playback, not learned behavior.</p></div></div></article></section>
   </main>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -264,7 +266,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const MAX_LIN = 0.5, MAX_ANG = 2.0, PUBLISH_MS = 100, ZERO_TICKS = 5, MAX_CAPTURE_MS = 300000;
-  const ros = new ROSLIB.Ros({ url: `ws://${location.hostname}:9090` });
+  const wsUrl = location.hostname ? `ws://${location.hostname}:9090` : "";
+  const ros = new ROSLIB.Ros();
   const webCmd = new ROSLIB.Topic({ ros, name: "/cmd_vel/web", messageType: "geometry_msgs/Twist" });
   const controlSource = new ROSLIB.Topic({ ros, name: "/control/source", messageType: "std_msgs/String" });
   const cameraService = new ROSLIB.Service({ ros, name: "/camera/set_enabled", serviceType: "std_srvs/SetBool" });
@@ -336,7 +339,7 @@
     $("capture-stop").disabled=!cap?.recording;
     $("capture-start").disabled=!!cap?.recording||!!state.replay;
     const status=$("capture-status");status.classList.toggle("recording",!!cap?.recording);
-    status.innerHTML=`<i class="dot"></i><span>${cap?.recording?"Recording outgoing commandsâ€¦ drive the route, then stop capture.":state.replay?"Replaying recorded commands; joystick locked.":cap?.locked?"Capture stopped. Joystick locked until replay, clear, or a new capture.":"Ready. Start capture, drive, then stop capture to lock the stick."}</span>`;
+    status.innerHTML=`<i class="dot"></i><span>${cap?.recording?"Recording outgoing commands... drive the route, then stop capture.":state.replay?"Replaying recorded commands; joystick locked.":cap?.locked?"Capture stopped. Joystick locked until replay, clear, or a new capture.":"Ready. Start capture, drive, then stop capture to lock the stick."}</span>`;
     const duration=count?cap.samples[count-1].t/1000:0;$("replay-duration").textContent=duration.toFixed(1)+" s";
     const timeline=$("timeline");timeline.replaceChildren();
     if(!count){timeline.innerHTML='<div class="empty">No capture yet.</div>';return}
@@ -350,22 +353,22 @@
   $("capture-start").addEventListener("click",startCapture);$("capture-stop").addEventListener("click",stopCapture);$("capture-clear").addEventListener("click",clearCapture);$("capture-replay").addEventListener("click",replayCapture);$("replay-abort").addEventListener("click",()=>{stopReplay();toast("Replay stopped")});
   function toggleCamera(enabled){if(!state.connected){toast("ROS link is offline");$("camera-toggle").checked=state.camera;return}state.cameraBusy=true;$("camera-toggle").disabled=true;cameraService.callService(new ROSLIB.ServiceRequest({data:enabled}),r=>{state.cameraBusy=false;$("camera-toggle").disabled=false;if(!r.success){$("camera-toggle").checked=state.camera;toast(r.message||"Camera request failed");return}state.camera=enabled;$("camera-toggle").checked=enabled;$("camera-state").textContent=enabled?"Camera encoder enabled":"Camera encoder stopped";$("camera-view").src=enabled?`http://${location.hostname}:8081/stream.mjpg`:"";toast(r.message)},()=>{state.cameraBusy=false;$("camera-toggle").disabled=false;toast("Camera service unavailable")})}
   $("camera-toggle").addEventListener("change",e=>toggleCamera(e.target.checked));
-  async function refreshCameraHealth(){try{const response=await fetch(`http://${location.hostname}:8081/healthz`,{cache:"no-store"});const text=await response.text();const healthy=response.ok;$("camera-dot").style.background=healthy?"#83ae22":"#c7c9c2";$("camera-health").textContent=healthy?`Frames flowing · ${text.trim()}`:"No recent frames from camera"}catch(_){$("camera-dot").style.background="#c7c9c2";$("camera-health").textContent="Camera relay unavailable"}}
+  async function refreshCameraHealth(){try{const response=await fetch(`http://${location.hostname}:8081/healthz`,{cache:"no-store"});const text=await response.text();const healthy=response.ok;$("camera-dot").style.background=healthy?"#83ae22":"#c7c9c2";$("camera-health").textContent=healthy?`Frames flowing  |  ${text.trim()}`:"No recent frames from camera"}catch(_){$("camera-dot").style.background="#c7c9c2";$("camera-health").textContent="Camera relay unavailable"}}
   setInterval(refreshCameraHealth,2000);refreshCameraHealth();
   $("source-screen").addEventListener("click",()=>{setSource("web");zeroControl()});
   $("source-pi").addEventListener("click",()=>{if(!state.physical){toast("Pi joystick is not reporting connected yet");return}setSource("physical");zeroControl()});
 
-  function renderTelemetry(){const name=$("filter-name").value.trim().toLowerCase(),op=$("filter-op").value,threshold=Number($("filter-value").value);const filtered=state.telemetry.filter(x=>(!name||String(x.name).toLowerCase().includes(name))&&(op==="any"||(Number.isFinite(threshold)&&(op==="gt"?Number(x.value)>threshold:op==="lt"?Number(x.value)<threshold:Number(x.value)===threshold))));const body=$("telemetry-rows");body.replaceChildren();if(!filtered.length){body.innerHTML='<tr><td colspan="4" class="empty">No matching sensor samples. IR/ultrasonic decoding is not connected yet.</td></tr>';$("trend-summary").textContent="Waiting for numeric samples";$("sparkline-path").setAttribute("points","");$("sparkline-area").setAttribute("d","");return}filtered.slice(-200).reverse().forEach(x=>{const row=document.createElement("tr");for(const v of [new Date(x.t).toLocaleTimeString(),x.name,x.value,x.unit||""]){const cell=document.createElement("td");cell.textContent=v;row.appendChild(cell)}body.appendChild(row)});const values=filtered.slice(-60).map(x=>Number(x.value)).filter(Number.isFinite);if(values.length){const min=Math.min(...values),max=Math.max(...values),range=max-min||1,points=values.map((v,i)=>`${values.length===1?300:i*600/(values.length-1)},${66-(v-min)*56/range}`).join(" ");$("sparkline-path").setAttribute("points",points);$("sparkline-area").setAttribute("d",`M0 72 L${points.replaceAll(" "," L")} L600 72 Z`);$("trend-summary").textContent=`${values.length} samples · ${min.toFixed(2)}–${max.toFixed(2)}`}else{$("trend-summary").textContent="No numeric samples"}}
+  function renderTelemetry(){const name=$("filter-name").value.trim().toLowerCase(),op=$("filter-op").value,threshold=Number($("filter-value").value);const filtered=state.telemetry.filter(x=>(!name||String(x.name).toLowerCase().includes(name))&&(op==="any"||(Number.isFinite(threshold)&&(op==="gt"?Number(x.value)>threshold:op==="lt"?Number(x.value)<threshold:Number(x.value)===threshold))));const body=$("telemetry-rows");body.replaceChildren();if(!filtered.length){body.innerHTML='<tr><td colspan="4" class="empty">No matching sensor samples. IR/ultrasonic decoding is not connected yet.</td></tr>';$("trend-summary").textContent="Waiting for numeric samples";$("sparkline-path").setAttribute("points","");$("sparkline-area").setAttribute("d","");return}filtered.slice(-200).reverse().forEach(x=>{const row=document.createElement("tr");for(const v of [new Date(x.t).toLocaleTimeString(),x.name,x.value,x.unit||""]){const cell=document.createElement("td");cell.textContent=v;row.appendChild(cell)}body.appendChild(row)});const values=filtered.slice(-60).map(x=>Number(x.value)).filter(Number.isFinite);if(values.length){const min=Math.min(...values),max=Math.max(...values),range=max-min||1,points=values.map((v,i)=>`${values.length===1?300:i*600/(values.length-1)},${66-(v-min)*56/range}`).join(" ");$("sparkline-path").setAttribute("points",points);$("sparkline-area").setAttribute("d",`M0 72 L${points.replaceAll(" "," L")} L600 72 Z`);$("trend-summary").textContent=`${values.length} samples  |  ${min.toFixed(2)}-${max.toFixed(2)}`}else{$("trend-summary").textContent="No numeric samples"}}
   ["filter-name","filter-op","filter-value"].forEach(id=>$(id).addEventListener("input",renderTelemetry));$("filter-clear").addEventListener("click",()=>{$("filter-name").value="";$("filter-value").value="";$("filter-op").value="any";renderTelemetry()});
 
   ros.on("connection",()=>{state.connected=true;pill("p-ros",true);setSource(state.source);toast("Dashboard connected")});
-  ros.on("close",()=>{state.connected=false;state.robot=false;pill("p-ros",false);pill("p-bot",false);setTimeout(()=>ros.connect(),2000)});
+  ros.on("close",()=>{state.connected=false;state.robot=false;pill("p-ros",false);pill("p-bot",false);if(wsUrl)setTimeout(()=>ros.connect(wsUrl),2000)});
   ros.on("error",()=>{});
   new ROSLIB.Topic({ros,name:"/mbot/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.robot=m.data;pill("p-bot",m.data)});
   new ROSLIB.Topic({ros,name:"/camera/enabled",messageType:"std_msgs/Bool"}).subscribe(m=>{state.camera=m.data;$("camera-toggle").checked=m.data;$("camera-toggle").disabled=false;$("camera-state").textContent=m.data?"Camera encoder enabled":"Camera encoder stopped";$("camera-view").src=m.data?`http://${location.hostname}:8081/stream.mjpg`:""});
   new ROSLIB.Topic({ros,name:"/mbot/physical_joystick/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.physical=m.data;pill("p-physical",m.data);$("source-pi").disabled=!m.data;if(!m.data&&state.source==="physical")emergencyStop()});
   telemetry.subscribe(message=>{try{const values=JSON.parse(message.data);(Array.isArray(values)?values:[values]).forEach(x=>{if(x&&x.name!==undefined&&x.value!==undefined)state.telemetry.push({...x,t:x.timestamp||Date.now()})});if(state.telemetry.length>1000)state.telemetry.splice(0,state.telemetry.length-1000);$("telemetry-state").textContent=state.telemetry.length?`${state.telemetry.length} samples`:"Waiting for sensor data";renderTelemetry()}catch(_){}});
-  updateCaptureView();ros.connect();
+  updateCaptureView();if(wsUrl)ros.connect(wsUrl);else toast("Open this dashboard from the Raspberry Pi web address to connect to ROS.");
 })();
 </script>
 </body>

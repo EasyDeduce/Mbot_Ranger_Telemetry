@@ -3,14 +3,14 @@
 Drive a Makeblock mBot Ranger from any phone or laptop browser on your WiFi.
 
 ```
-Browser (any device on the WiFi)
-   â”‚  http://<rpi-ip>:8080      page
-   â”‚  ws://<rpi-ip>:9090        rosbridge
-   â”‚  http://<rpi-ip>:8081/stream.mjpg  camera feed
-   â–¼
-Ubuntu 24.04 ARM64 Raspberry Pi, ROS 2 Jazzy
-   rosbridge_server â”€â”€â–º /cmd_vel â”€â”€â–º bridge node â”€â”€classic Bluetooth (RFCOMM)â”€â”€â–º Ranger (Me Auriga)
-   rpicam-vid â”€â”€TCP/MJPEG on loopback:8888â”€â”€â–º MJPEG HTTP relay:8081 â”€â”€â–º browser
+Browser (phone or laptop on the Wi-Fi)
+  HTTP :8080 / page
+  WebSocket :9090 / rosbridge
+  HTTP :8081 / MJPEG camera stream
+
+Raspberry Pi 5 / Ubuntu 24.04 / ROS 2 Jazzy
+  rosbridge -> controller mux -> Ranger bridge -> Bluetooth RFCOMM -> mBot Ranger
+  rpicam-vid -> TCP 127.0.0.1:8888 -> MJPEG HTTP relay :8081 -> browser
 ```
 
 The Ranger keeps its **factory firmware** (confirmed on one robot: it reports version

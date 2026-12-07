@@ -283,9 +283,11 @@ systemctl --user start mbot-ranger-teleop.service
 systemctl --user stop mbot-ranger-teleop.service
 ```
 
-`start` launches the robot bridge, `rpicam-vid`, the TCP-to-HTTP camera relay, rosbridge,
-and the static page. `stop` closes all of them. The service is not enabled at boot, so it
-stays off after reboot until manually started or started by a deployment.
+`start` launches the robot bridge, controller mux, camera manager, physical joystick
+reader, rosbridge, and static page. The camera manager starts `rpicam-vid` and the
+TCP-to-HTTP relay when camera is enabled. `stop` closes all of them. The service is not
+enabled at boot, so it stays off after reboot until manually started or started by a
+deployment.
 
 Inspection and restart commands:
 

@@ -23,7 +23,10 @@ setup(
     entry_points={
         "console_scripts": [
             "bridge = mbot_ranger_teleop.bridge_node:main",
+            "controller_mux = mbot_ranger_teleop.controller_mux:main",
+            "camera_manager = mbot_ranger_teleop.camera_manager:main",
             "mjpeg_server = mbot_ranger_teleop.mjpeg_server:main",
+            "physical_joystick = mbot_ranger_teleop.physical_joystick:main",
             "mbot_scan = mbot_ranger_teleop.scan:main",
             "mbot_test = mbot_ranger_teleop.motor_test:main",
         ],

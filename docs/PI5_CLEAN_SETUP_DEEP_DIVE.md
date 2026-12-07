@@ -156,13 +156,14 @@ the app itself. (FFmpeg was used only by the Windows `ffplay` diagnostic client.
 
 ```bash
 sudo apt update
-sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions rsync
+sudo apt install ros-jazzy-rosbridge-server ros-jazzy-std-srvs bluez python3-colcon-common-extensions python3-spidev rsync
 ```
 
 - `sudo` runs a command with administrator privileges.
 - `apt update` refreshes package indexes; it does not upgrade installed packages.
 - `apt install` installs the named packages.
 - `ros-jazzy-rosbridge-server` carries WebSocket JSON messages between browser and ROS.
+- `ros-jazzy-std-srvs` provides the `SetBool` service used by the camera on/off switch.
 - `bluez` provides Bluetooth services/tools used by the RFCOMM stack.
 - `python3-colcon-common-extensions` provides the ROS workspace builder.
 - `rsync` copies the package source during a deploy.
@@ -189,6 +190,10 @@ sudo apt install rpicam-apps-rpi
 prompt; the PPA package supplies `rpicam-vid`, `cam`, and Pi 5 libcamera/PiSP libraries.
 Reboot if package installation updates the kernel or firmware, then rerun `cam -l` and
 the actual capture check before continuing.
+The camera manager prepends `/usr/lib/aarch64-linux-gnu` to `LD_LIBRARY_PATH` for the
+`rpicam-vid` child only. ROS Jazzy can place its generic libcamera earlier in the parent
+environment; giving the camera process the Pi camera libraries first avoids that conflict
+without changing library resolution for the rest of ROS.
 
 ## 6. Configure the robot address and user service manager
 
@@ -242,6 +247,11 @@ and do not run untrusted pull-request code on it.
 
 `RPI_HOST`, `RPI_USER`, `RPI_SSH_KEY`, and `RPI_KNOWN_HOSTS` are not used: the runner on
 the Pi makes an outbound connection to GitHub, so it needs no public IP or inbound SSH.
+After sensor packet decoding is implemented, publish JSON strings on `/mbot/telemetry`,
+for example `{"name":"ultrasonic_front","value":42,"unit":"cm","timestamp":1733500000000}`.
+The dashboard accepts one object or an array of objects and provides name and numeric
+threshold filters plus a small value sparkline. No current bridge code publishes these
+sensor events, so the analytics page correctly remains empty today.
 
 The deployment commands work as follows:
 
@@ -297,6 +307,71 @@ curl -i http://127.0.0.1:8081/healthz
 `-i` displays HTTP response headers. A healthy response includes `200` and a recent frame
 age; `503` means no camera frames are arriving. The browser feed is
 `http://<pi-ip>:8081/stream.mjpg`.
+
+### Dashboard mode behavior
+
+- **Controller:** the touchscreen/desktop joystick and browser gamepad publish `/cmd_vel/web`.
+  The Pi joystick is a separate `/cmd_vel/physical` source. `controller_mux` allows only
+  one source at a time. The red STOP, spacebar, page hide, or page focus loss selects
+  `none` and sends zero.
+- **Path replay:** start capture, drive with the screen joystick, then stop capture. The
+  browser stores timestamped `linear.x` and `angular.z` messages in memory, sends a final
+  zero, and deselects the source; the joystick is locked. Replay republishes those exact
+  values at the recorded relative times. It does not know the robot's position, compensate
+  wheel slip, or build a map. Captures are limited to five minutes and are lost when the
+  page is reloaded.
+- **Camera switch:** calls ROS service `/camera/set_enabled` (`std_srvs/SetBool`). `true`
+  starts `rpicam-vid` and the relay; `false` terminates both. `/camera/enabled` reports
+  process state, while `/healthz` reports whether frames actually arrive.
+- **Line follower / obstacle avoidance:** shown but start buttons are disabled. Current
+  project code does not decode the Ranger's IR or ultrasonic packets. An always-right
+  algorithm must not run without confirmed range data.
+- **Analytics:** subscribes to `/mbot/telemetry` (`std_msgs/String`). A future publisher
+  should send one JSON object or an array with `name`, numeric `value`, optional `unit`,
+  and optional millisecond `timestamp`, for example
+  `{"name":"ultrasonic_front","value":42,"unit":"cm","timestamp":1733500000000}`.
+  The UI filters by name and numeric threshold and draws a small sparkline; with no
+  telemetry publisher the table stays empty.
+- **Power, encoders, temperature/vibration, ESP32-CAM VSLAM, and guided reinforcement
+  learning:** labeled coming soon; no fake values or behavior are generated.
+
+### Wiring the 5-wire joystick to the Pi
+
+The Raspberry Pi 5 has no analog input pins. `Vrx` and `Vry` cannot be read by connecting
+them directly to GPIO; an ADC is required. Use an MCP3008 10-bit SPI ADC, and power the
+joystick and ADC at **3.3 V** so analog outputs never exceed Pi-safe voltage. Do not connect
+the joystick's `+5V` lead to a Pi GPIO or ADC input. If the joystick module only works from
+5 V, add a correctly sized voltage divider/level shifter to each analog output and the
+switch signal before connecting them to the 3.3 V ADC.
+
+Enable SPI in Ubuntu's Pi firmware config by adding `dtparam=spi=on` to
+`/boot/firmware/config.txt`, then reboot. The apt setup above installs `python3-spidev`.
+The physical joystick node reads MCP3008 channels 0/1/2 at 50 Hz by default:
+
+| Joystick / ADC signal | Connection |
+| --- | --- |
+| Joystick `GND` | Pi GND, e.g. physical pin 6; also MCP3008 AGND and DGND. |
+| Joystick `+5V` / VCC | Power it from Pi 3V3, e.g. physical pin 1, **if its module supports 3.3 V**. Do not use 5 V with unshifted outputs. |
+| Joystick `Vrx` | MCP3008 CH0 (DIP pin 1). |
+| Joystick `Vry` | MCP3008 CH1 (DIP pin 2). |
+| Joystick `SW` | MCP3008 CH2 (DIP pin 3). Configure/preserve a 3.3 V pull-up; the switch should pull low when pressed. |
+| MCP3008 VDD, VREF | Pi 3V3 (physical pin 1 or 17). |
+| MCP3008 AGND, DGND | Pi GND (e.g. physical pin 6). |
+| MCP3008 CLK | Pi GPIO11 / SCLK (physical pin 23). |
+| MCP3008 DOUT | Pi GPIO9 / MISO (physical pin 21). |
+| MCP3008 DIN | Pi GPIO10 / MOSI (physical pin 19). |
+| MCP3008 CS/SHDN | Pi GPIO8 / CE0 (physical pin 24). |
+
+The channel number in software is not the MCP3008 package pin number: CH0/1/2 are analog
+inputs, while DIP pins 1/2/3 are where those channels appear on the chip. Check the ADC's
+notch and pin-1 marking before wiring. With SPI enabled and the board wired, start/restart
+teleop and wait for the dashboard's **Pi joystick** status to turn green. Select **Pi
+joystick** as the active source, then hold `SW` as the deadman while moving the stick. The
+dashboard joystick is the default until you explicitly switch sources.
+
+If the analog X/Y direction is reversed for the way the board is mounted, use the
+`invert_x`/`invert_y` node parameters; recalibrate `center_x`/`center_y` if the neutral
+position drifts. Raw ADC values range from 0 to 1023, with a nominal center near 512.
 
 ## 9. Explain the camera command, every flag
 
@@ -361,17 +436,20 @@ or frame rate reduces work and network bandwidth.
 ## 11. Browser controls down to Bluetooth bytes
 
 1. Joystick/keyboard input is normalized in JavaScript. The page publishes a ROS
-   `geometry_msgs/Twist` through roslibjs every 100 ms: `linear.x` is forward/backward in
-   m/s and `angular.z` is turn in rad/s.
+   `geometry_msgs/Twist` through roslibjs every 100 ms to `/cmd_vel/web`: `linear.x` is
+   forward/backward in m/s and `angular.z` is turn in rad/s. The physical ADC node, when
+   selected, publishes to `/cmd_vel/physical`.
 2. The browser opens a TCP connection to Pi port 9090 and upgrades HTTP to WebSocket
    (RFC 6455). Each WebSocket frame has a header with FIN/opcode and payload length; browser
    client frames include a 4-byte masking key and masked payload. The payload is UTF-8 JSON
-   describing a rosbridge `publish` operation for `/cmd_vel`; for example, field values
+   describing a rosbridge `publish` operation for `/cmd_vel/web`; for example, field values
    are represented as nested `linear` and `angular` objects. TCP may split a WebSocket frame
    across segments or combine data from successive frames; the WebSocket implementation
    reconstructs frames before JSON parsing.
 3. `rosbridge_websocket` validates the operation and JSON field types, constructs a ROS
-   `Twist`, and publishes it. ROS 2 middleware serializes the message (six IEEE-754
+   `Twist`, and publishes it. `controller_mux` selects exactly one source based on
+   `/control/source` (`web`, `physical`, or `none`), drops stale input after 350 ms, and
+   publishes the selected command on `/cmd_vel`. ROS 2 middleware serializes the message (six IEEE-754
    64-bit values: linear x/y/z and angular x/y/z) for the selected RMW/DDS implementation.
    CDR alignment/encapsulation and RTPS packet framing are middleware details and may vary
    by RMW configuration. Since all ROS participants here are on one Pi, this traffic
@@ -415,6 +493,9 @@ or frame rate reduces work and network bandwidth.
 | `camera_http_port` | `8081` | Browser-facing multipart MJPEG HTTP port. |
 | `camera_width` / `camera_height` | `1280` / `720` | Requested encoded frame size. |
 | `camera_framerate` | `24` | Requested frame rate. |
+| `joystick_center_x` / `joystick_center_y` | `512` / `512` | MCP3008 raw center values for physical stick axes. |
+| `joystick_deadzone` | `0.10` | Fraction ignored around the analog center to suppress drift. |
+| `joystick_invert_x` / `joystick_invert_y` | `false` | Flip an axis if physical motion maps opposite to the dashboard labels. |
 | `web_port` | `8080` | Static page HTTP port. |
 | `address` | empty | Robot classic Bluetooth address; required for RFCOMM. |
 | `channel` | `1` | RFCOMM channel. |

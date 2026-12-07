@@ -5,8 +5,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess
-from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -23,6 +22,11 @@ def generate_launch_description():
             DeclareLaunchArgument("camera_width", default_value="1280"),
             DeclareLaunchArgument("camera_height", default_value="720"),
             DeclareLaunchArgument("camera_framerate", default_value="24"),
+            DeclareLaunchArgument("joystick_center_x", default_value="512"),
+            DeclareLaunchArgument("joystick_center_y", default_value="512"),
+            DeclareLaunchArgument("joystick_deadzone", default_value="0.10"),
+            DeclareLaunchArgument("joystick_invert_x", default_value="false"),
+            DeclareLaunchArgument("joystick_invert_y", default_value="false"),
             DeclareLaunchArgument("transport", default_value="rfcomm", description="rfcomm (classic, works) or ble"),
             DeclareLaunchArgument("address", default_value="", description="robot's classic Bluetooth address, e.g. 00:1B:10:60:0C:8D"),
             DeclareLaunchArgument("max_speed", default_value="150", description="motor units, 0-255"),
@@ -56,29 +60,39 @@ def generate_launch_description():
                 output="screen",
                 parameters=[{"port": 9090}],
             ),
-            ExecuteProcess(
-                cmd=[
-                    "rpicam-vid", "-t", "0", "--codec", "mjpeg",
-                    "--width", LaunchConfiguration("camera_width"),
-                    "--height", LaunchConfiguration("camera_height"),
-                    "--framerate", LaunchConfiguration("camera_framerate"),
-                    "--listen", "-o",
-                    PythonExpression(
-                        ["'tcp://127.0.0.1:' + '", LaunchConfiguration("camera_tcp_port"), "'"]
-                    ),
-                ],
+            Node(
+                package="mbot_ranger_teleop",
+                executable="controller_mux",
                 output="screen",
-                condition=IfCondition(LaunchConfiguration("camera")),
             ),
-            ExecuteProcess(
-                cmd=[
-                    "mjpeg_server",
-                    "--source-host", "127.0.0.1",
-                    "--source-port", LaunchConfiguration("camera_tcp_port"),
-                    "--http-port", LaunchConfiguration("camera_http_port"),
-                ],
+            Node(
+                package="mbot_ranger_teleop",
+                executable="camera_manager",
                 output="screen",
-                condition=IfCondition(LaunchConfiguration("camera")),
+                parameters=[
+                    {
+                        "enabled": ParameterValue(LaunchConfiguration("camera"), value_type=bool),
+                        "tcp_port": ParameterValue(LaunchConfiguration("camera_tcp_port"), value_type=int),
+                        "http_port": ParameterValue(LaunchConfiguration("camera_http_port"), value_type=int),
+                        "width": ParameterValue(LaunchConfiguration("camera_width"), value_type=int),
+                        "height": ParameterValue(LaunchConfiguration("camera_height"), value_type=int),
+                        "framerate": ParameterValue(LaunchConfiguration("camera_framerate"), value_type=int),
+                    }
+                ],
+            ),
+            Node(
+                package="mbot_ranger_teleop",
+                executable="physical_joystick",
+                output="screen",
+                parameters=[
+                    {
+                        "center_x": ParameterValue(LaunchConfiguration("joystick_center_x"), value_type=int),
+                        "center_y": ParameterValue(LaunchConfiguration("joystick_center_y"), value_type=int),
+                        "deadzone": ParameterValue(LaunchConfiguration("joystick_deadzone"), value_type=float),
+                        "invert_x": ParameterValue(LaunchConfiguration("joystick_invert_x"), value_type=bool),
+                        "invert_y": ParameterValue(LaunchConfiguration("joystick_invert_y"), value_type=bool),
+                    }
+                ],
             ),
             ExecuteProcess(
                 cmd=["python3", "-m", "http.server", LaunchConfiguration("web_port"), "--directory", web_dir],

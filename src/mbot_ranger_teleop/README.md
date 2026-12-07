@@ -121,6 +121,9 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 | `camera_http_port` | 8081 | HTTP multipart MJPEG port used by the browser |
 | `camera_width`, `camera_height` | 1280, 720 | Encoded video dimensions |
 | `camera_framerate` | 24 | Encoded frames per second |
+| `joystick_center_x`, `joystick_center_y` | 512, 512 | MCP3008 neutral ADC readings |
+| `joystick_deadzone` | 0.10 | Ignore this fraction around stick center |
+| `joystick_invert_x`, `joystick_invert_y` | false | Reverse a physical joystick axis if mounted differently |
 | `address` | empty | Robot's classic Bluetooth address. Required for `rfcomm` |
 | `channel` | 1 | RFCOMM channel (node parameter only) |
 | `max_speed` | 150 | Motor units at full stick, 0 to 255 |
@@ -132,13 +135,37 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 `web/index.html` has matching `MAX_LIN` and `MAX_ANG` constants; keep them equal to
 `max_linear` and `max_angular`.
 
+## Dashboard modes and current hardware status
+
+- **Controller** is live: the screen joystick/gamepad and physical Pi joystick are
+  exclusive sources, and STOP deselects all sources. The Pi joystick requires an MCP3008
+  ADC; the Pi itself has no analog inputs. Wiring and safe voltage notes are in the
+  [clean setup guide](../../docs/PI5_CLEAN_SETUP_DEEP_DIVE.md#wiring-the-5-wire-joystick-to-the-pi).
+- **Path replay** records the browser's outgoing velocity values and timestamps, locks
+  the stick after capture, and replays that time series. It is timed command playback, not
+  localization or closed-loop route following.
+- **Camera** can be enabled/disabled from the dashboard through a ROS service.
+- **Line follower**, **obstacle avoidance**, and sensor analytics are present as UI
+  scaffolds but remain inactive: this project does not yet decode ultrasonic/IR packets or
+  publish `/mbot/telemetry`.
+- **Power, encoders, temperature/vibration, Visual SLAM, and guided reinforcement
+  learning** are marked coming soon; there is no fake or simulated telemetry.
+
 ## Topics
 
-- `/cmd_vel` (`geometry_msgs/Twist`) in: `linear.x` forward, `angular.z` counter-clockwise.
-  Other ROS tools such as `teleop_twist_keyboard` also work.
+- `/cmd_vel` (`geometry_msgs/Twist`) is the controller mux output consumed by the Ranger
+  bridge. Browser commands arrive on `/cmd_vel/web`; the optional physical joystick
+  publishes `/cmd_vel/physical`; the active source is selected on `/control/source`
+  (`none`, `web`, or `physical`).
 - `/mbot/connected` (`std_msgs/Bool`) out: true while the Bluetooth link is up.
+- `/camera/set_enabled` (`std_srvs/SetBool`) toggles rpicam; `/camera/enabled` reports the
+  encoder/relay process state.
+- `/mbot/physical_joystick/connected` (`std_msgs/Bool`) reports whether MCP3008 SPI reads
+  are working.
 - Camera feed: `http://<rpi-ip>:8081/stream.mjpg` (multipart MJPEG over HTTP). Camera
   data is not a ROS topic; raw camera TCP is bound to Pi loopback on port 8888.
+- Future sensor telemetry will use `/mbot/telemetry` (`std_msgs/String` JSON); the project
+  does not publish it until IR/ultrasonic request/reply decoding is implemented.
 
 ## Limits, and what to build next
 

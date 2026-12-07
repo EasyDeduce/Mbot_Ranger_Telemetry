@@ -1,0 +1,17 @@
+logLevel: info
+
+# The AMB82 is an RTSP source. This Pi only proxies it to browser-readable WebRTC/HLS.
+rtsp: false
+hls: true
+hlsAddress: :8888
+webrtc: true
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+
+paths:
+  amb82:
+    source: rtsp://127.0.0.1:554
+    sourceOnDemand: true
+    sourceOnDemandStartTimeout: 10s
+    sourceOnDemandCloseAfter: 3s
+    rtspTransport: tcp

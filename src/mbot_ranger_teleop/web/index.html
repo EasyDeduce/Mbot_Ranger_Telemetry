@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -82,7 +82,7 @@
   .metric span { display:block; color:var(--muted); font-size:10px; }
   .metric strong { display:block; margin-top:2px; font-size:17px; font-variant-numeric:tabular-nums; }
   .camera-frame { position:relative; overflow:hidden; min-height:230px; border-radius:11px; background:#111; }
-  #camera-view { display:block; width:100%; min-height:230px; aspect-ratio:16/9; object-fit:contain; }
+  #camera-view { display:block; width:100%; min-height:230px; aspect-ratio:16/9; border:0; background:#111; }
   .camera-overlay { position:absolute; left:10px; top:10px; display:flex; gap:6px; }
   .camera-badge { padding:4px 8px; border-radius:6px; color:#fff; background:rgba(0,0,0,.55); font-size:9px; letter-spacing:.12em; text-transform:uppercase; }
   .toggle { position:relative; width:38px; height:22px; display:inline-block; flex:none; }
@@ -204,20 +204,20 @@
 
         <div class="grid">
           <article class="card">
-            <div class="card-head"><div><div class="kicker">Live vision</div><h2>Camera feed</h2><p class="sub" id="camera-state">Waiting for camera status...</p></div><label class="toggle" title="Toggle Raspberry Pi camera"><input id="camera-toggle" type="checkbox" disabled><span class="toggle-track"></span></label></div>
-            <div class="camera-frame"><img id="camera-view" alt="Raspberry Pi live MJPEG feed"><div class="camera-overlay"><span class="camera-badge">1280 x 720</span><span class="camera-badge">24 FPS</span></div></div>
-            <div class="status-line" style="margin-top:11px"><i class="dot" id="camera-dot"></i><span id="camera-health">Camera stream status unknown</span></div>
+            <div class="card-head"><div><div class="kicker">AMB82 Mini / RTSP</div><h2>Onboard camera</h2><p class="sub" id="camera-state">Stream is off until you enable it.</p></div><label class="toggle" title="Show or hide the AMB82 camera stream"><input id="camera-toggle" type="checkbox"><span class="toggle-track"></span></label></div>
+            <div class="camera-frame"><iframe id="camera-view" title="AMB82 Mini live camera" allow="autoplay; fullscreen; picture-in-picture" loading="lazy" src="about:blank"></iframe><div class="camera-overlay"><span class="camera-badge">AMB82 / WEBRTC</span></div></div>
+            <div class="status-line" style="margin-top:11px"><i class="dot" id="camera-dot"></i><span id="camera-health">Camera preview hidden</span><a id="camera-hls" class="sub" href="#" target="_blank" rel="noopener" hidden>Open HLS fallback</a></div>
           </article>
           <article class="card">
             <div class="card-head"><div><div class="kicker">Available modes</div><h2>Autonomy & data</h2></div><span class="badge">2 ready</span></div>
             <div class="mode-grid">
               <button class="mode-card" data-open="replay"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 9a7 7 0 0 1 12-3l2 6M4 12l2 6a7 7 0 0 0 12-3"/></svg></span><h3>Path replay</h3><p>Record and repeat timed drive commands.</p></button>
               <button class="mode-card" data-open="analytics"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg></span><h3>Data analytics</h3><p>Sensor stream and simple filters.</p></button>
-              <div class="mode-card soon"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M5 20c0-4 5-4 5-8s-5-4-5-8M14 20c0-4 5-4 5-8s-5-4-5-8"/></svg></span><h3>Line follower</h3><p>Waiting for IR telemetry decoder.</p></div>
-              <div class="mode-card soon"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M4 12h3m10 0h3M7 8a6 6 0 0 1 10 0M7 16a6 6 0 0 0 10 0"/><circle cx="12" cy="12" r="1"/></svg></span><h3>Obstacle avoid</h3><p>Waiting for ultrasonic telemetry.</p></div>
+              <button class="mode-card" data-open="line"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M5 20c0-4 5-4 5-8s-5-4-5-8M14 20c0-4 5-4 5-8s-5-4-5-8"/></svg></span><h3>Line follower</h3><p>Two-probe IR tracking on port 9.</p></button>
+              <button class="mode-card" data-open="avoid"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="M4 12h3m10 0h3M7 8a6 6 0 0 1 10 0M7 16a6 6 0 0 0 10 0"/><circle cx="12" cy="12" r="1"/></svg></span><h3>Obstacle avoid</h3><p>Ultrasonic always-right on port 10.</p></button>
             </div>
           </article>
-          <div class="notice"><strong>Sensor status:</strong> this firmware integration currently publishes Bluetooth link state only. IR and ultrasonic values are not yet decoded, so autonomous sensor modes stay locked.</div>
+          <div class="notice warn"><strong>Sensor caution:</strong> ports 9 and 10 are polled through the factory protocol. Move the line sensor from port 1 to compatible blue-tag port 9; test with the tracks raised before autonomous motion.</div>
         </div>
       </div>
     </section>
@@ -225,8 +225,9 @@
     <section class="view" id="view-replay">
       <div class="grid two">
         <article class="card controller-card">
-          <div class="card-head"><div><div class="kicker">Demonstration capture</div><h2>Path replay</h2><p class="sub">Captures the exact Twist commands and relative timing sent from this screen.</p></div><span class="badge" id="record-count">0 samples</span></div>
+          <div class="card-head"><div><div class="kicker">Demonstration capture</div><h2>Path replay</h2><p class="sub">Captures Twist commands and timing. Ring progress estimates distance from commanded motion (no wheel encoders).</p></div><span class="badge" id="record-count">0 samples</span></div>
           <div class="capture-status" id="capture-status"><i class="dot"></i><span>Ready. Start capture, drive, then stop capture to lock the stick.</span></div>
+          <div class="status-line" style="margin-top:9px"><i class="dot" id="led-dot"></i><span id="led-progress-label">Onboard ring: waiting for robot link</span></div>
           <div class="joy-zone" id="replay-joy-zone" style="margin-top:12px"><div class="joy-crosshair"></div><span class="joy-label forward">Forward</span><span class="joy-label reverse">Reverse</span><span class="joy-label left">Left</span><span class="joy-label right">Right</span><div id="replay-pad"></div></div>
           <div class="button-row" style="margin-top:14px"><button class="button accent" id="capture-start">Start capture</button><button class="button" id="capture-stop" disabled>Stop capture</button><button class="button primary" id="capture-replay" disabled>Replay capture</button><button class="button" id="capture-clear" disabled>Clear</button></div>
           <button class="button danger" id="replay-abort" style="margin-top:10px;width:100%" disabled>STOP REPLAY</button>
@@ -236,17 +237,17 @@
     </section>
 
     <section class="view" id="view-line">
-      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Line follower</h2><p class="sub">IR channels must be decoded from the Ranger firmware before this mode can run.</p></div><span class="badge soon">Sensor integration required</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">IR left</span><strong>--</strong><span class="sub">No telemetry source</span></div><div class="sensor-card"><span class="kicker">IR right</span><strong>--</strong><span class="sub">No telemetry source</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Not armed.</strong> Line tracking and path mapping require live IR values and wheel odometry. No readings are simulated.</div><button class="button" disabled style="margin-top:14px">Start line following</button></article>
+      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Line follower</h2><p class="sub">Me Line Follower on compatible port 9.</p></div><span class="badge soon" id="line-badge">Waiting for sensor</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">Line state</span><strong id="line-value">--</strong><span class="sub" id="line-meaning">No reading yet</span></div><div class="sensor-card"><span class="kicker">Control status</span><strong id="line-status">Stopped</strong><span class="sub">Stop-on-stale fail-safe</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Port compatibility:</strong> Move the line sensor from port 1 to the blue-tag port 9. Makeblock specifies ports 6-10 for this sensor, and the Ranger factory setup uses port 9. The port is configurable with <code>line_port</code>. State map: 0 both black, 1 left black, 2 right black, 3 both white / line lost. State 3 stops.</div><div class="button-row" style="margin-top:14px"><button class="button accent" id="line-start" disabled>Start line following</button><button class="button" id="line-stop" disabled>Stop</button></div></article>
     </section>
 
     <section class="view" id="view-avoid">
-      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Obstacle avoidance</h2><p class="sub">Always-right wall-following strategy.</p></div><span class="badge soon">Sensor integration required</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic front</span><strong>--</strong><span class="sub">No range telemetry</span></div><div class="sensor-card"><span class="kicker">Ultrasonic side</span><strong>--</strong><span class="sub">No range telemetry</span></div></div><div class="notice warn" style="margin-top:14px"><strong>Not armed.</strong> The Ranger's ultrasonic and IR request/reply packets are not implemented in the current bridge. Avoidance will remain disabled until actual sensor values are confirmed.</div><button class="button" disabled style="margin-top:14px">Start always-right avoidance</button></article>
+      <article class="card"><div class="card-head"><div><div class="kicker">Autonomous mode</div><h2>Obstacle avoidance</h2><p class="sub">Ultrasonic sensor on port 10. Turn right until the front clears.</p></div><span class="badge soon" id="avoid-badge">Waiting for range</span></div><div class="sensor-grid"><div class="sensor-card"><span class="kicker">Front range</span><strong id="ultrasonic-value">--</strong><span class="sub">Centimeters</span></div><div class="sensor-card"><span class="kicker">Control status</span><strong id="avoid-status">Stopped</strong><span class="sub">Stop-on-stale fail-safe</span></div></div><div class="row" style="margin-top:14px"><label for="obstacle-threshold">Turn threshold</label><input class="field" id="obstacle-threshold" type="number" min="5" max="100" value="25"><span>cm</span></div><div class="notice warn" style="margin-top:14px"><strong>Test on a stand first.</strong> If range data becomes stale or invalid, the autonomy node commands zero. LED ring blinks on each newly detected obstacle event.</div><div class="button-row" style="margin-top:14px"><button class="button accent" id="avoid-start" disabled>Start always-right</button><button class="button" id="avoid-stop" disabled>Stop</button></div></article>
     </section>
 
     <section class="view" id="view-analytics">
       <div class="grid">
         <article class="card"><div class="card-head"><div><div class="kicker">Telemetry explorer</div><h2>Data analytics</h2><p class="sub">Filters apply to live JSON telemetry on <code>/mbot/telemetry</code>.</p></div><span class="badge" id="telemetry-state">Waiting for sensor data</span></div>
-          <div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic</span><strong>--</strong><span class="sub">Decoder not implemented</span></div><div class="sensor-card"><span class="kicker">IR array</span><strong>--</strong><span class="sub">Decoder not implemented</span></div></div>
+          <div class="sensor-grid"><div class="sensor-card"><span class="kicker">Ultrasonic port 10</span><strong id="analytics-ultrasonic">--</strong><span class="sub">Distance in centimeters</span></div><div class="sensor-card"><span class="kicker">IR line follower port 9</span><strong id="analytics-ir">--</strong><span class="sub">Two-probe state 0-3</span></div></div>
           <div class="divider"></div><div class="filter-row"><input class="field" id="filter-name" placeholder="Sensor name contains..."><select class="field" id="filter-op"><option value="any">Any value</option><option value="gt">Value greater than</option><option value="lt">Value less than</option><option value="eq">Value equals</option></select><input class="field" id="filter-value" type="number" placeholder="Threshold"><button class="button" id="filter-clear">Clear</button></div>
           <div class="spark-panel"><div class="spark-head"><span>Filtered value trend</span><span id="trend-summary">Waiting for numeric samples</span></div><svg id="telemetry-sparkline" viewBox="0 0 600 72" preserveAspectRatio="none" role="img" aria-label="Sensor value sparkline"><defs><linearGradient id="spark-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#b8e04a"/><stop offset="1" stop-color="#b8e04a" stop-opacity="0"/></linearGradient></defs><path id="sparkline-area"></path><polyline id="sparkline-path"></polyline></svg></div>
           <div style="overflow:auto"><table class="data-table"><thead><tr><th>Time</th><th>Sensor</th><th>Value</th><th>Unit</th></tr></thead><tbody id="telemetry-rows"><tr><td colspan="4" class="empty">No sensor telemetry has been received.</td></tr></tbody></table></div>
@@ -270,15 +271,24 @@
   const ros = new ROSLIB.Ros();
   const webCmd = new ROSLIB.Topic({ ros, name: "/cmd_vel/web", messageType: "geometry_msgs/Twist" });
   const controlSource = new ROSLIB.Topic({ ros, name: "/control/source", messageType: "std_msgs/String" });
-  const cameraService = new ROSLIB.Service({ ros, name: "/camera/set_enabled", serviceType: "std_srvs/SetBool" });
+  const autonomyMode = new ROSLIB.Topic({ ros, name: "/autonomy/mode", messageType: "std_msgs/String" });
+  const autonomyHeartbeat = new ROSLIB.Topic({ ros, name: "/autonomy/heartbeat", messageType: "std_msgs/Bool" });
+  const obstacleThreshold = new ROSLIB.Topic({ ros, name: "/autonomy/obstacle_threshold_cm", messageType: "std_msgs/Float32" });
+  const ledProgress = new ROSLIB.Topic({ ros, name: "/mbot/led/progress", messageType: "std_msgs/UInt8" });
+  const ledSetIndex = new ROSLIB.Topic({ ros, name: "/mbot/led/set_index", messageType: "std_msgs/UInt8" });
+  const autonomyStatus = new ROSLIB.Topic({ ros, name: "/autonomy/status", messageType: "std_msgs/String" });
+  const lineStateTopic = new ROSLIB.Topic({ ros, name: "/mbot/line_follower/state", messageType: "std_msgs/UInt8" });
+  const ultrasonicTopic = new ROSLIB.Topic({ ros, name: "/mbot/ultrasonic/distance_cm", messageType: "std_msgs/Float32" });
   const telemetry = new ROSLIB.Topic({ ros, name: "/mbot/telemetry", messageType: "std_msgs/String" });
-  const state = { connected:false, robot:false, physical:false, camera:false, cameraBusy:false, source:"web", view:"control", stick:{x:0,y:0}, keys:new Set(), zeroTicks:0, capture:null, replay:null, telemetry:[] };
+  const state = { connected:false, robot:false, physical:false, camera:false, source:"web", autonomyMode:"none", autonomyStatus:"Stopped", lineState:null, lineAt:0, distanceCm:null, distanceAt:0, led:0, view:"control", stick:{x:0,y:0}, keys:new Set(), zeroTicks:0, capture:null, replay:null, telemetry:[] };
 
   function toast(message) { const el=$("toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),2800); }
   function pill(id,on) { $(id).classList.toggle("on",!!on); }
+  function publishMode(mode) { state.autonomyMode=mode; if(state.connected)autonomyMode.publish(new ROSLIB.Message({data:mode})); }
   function selectView(name) {
     state.view=name;
-    if(!["control","replay"].includes(name))emergencyStop();
+    if(state.autonomyMode!=="none"&&state.autonomyMode!==name)stopAutonomy();
+    else if(state.autonomyMode==="none"&&!["control","replay"].includes(name))emergencyStop();
     document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===`view-${name}`));
     document.querySelectorAll(".nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
     const titles={control:"Controller",replay:"Path replay",line:"Line follower",avoid:"Obstacle avoidance",analytics:"Data analytics",vslam:"Visual SLAM",learning:"Guided learning"};
@@ -289,26 +299,33 @@
   document.querySelectorAll(".nav [data-view]").forEach(b=>b.addEventListener("click",()=>selectView(b.dataset.view)));
   document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>selectView(b.dataset.open)));
 
-  function setSource(source) {
+  function setSource(source, force=false) {
+    if(state.capture?.locked&&!state.capture.recording&&!state.replay&&!force&&source!=="none") { toast("Controls are locked by the stopped capture; replay, clear, or start a new capture"); return false; }
     state.source=source;
     if(state.connected) controlSource.publish(new ROSLIB.Message({data:source}));
     $("source-screen").classList.toggle("active",source==="web");
     $("source-pi").classList.toggle("active",source==="physical");
-    $("source-badge").textContent=source==="physical"?"PI JOYSTICK":source==="web"?"SCREEN STICK":"NO INPUT";
+    $("source-badge").textContent=source==="physical"?"PI JOYSTICK":source==="web"?"SCREEN STICK":source==="auto"?"AUTONOMY":"NO INPUT";
     ["pad","replay-pad"].forEach(id=>{$(id).style.pointerEvents=source==="web"?"auto":"none";$(id).style.opacity=source==="web"?"1":".35"});
     if(source!=="web") { state.stick={x:0,y:0}; state.keys.clear(); }
+    return true;
   }
   function sendTwist(lin,ang,record=true) {
     $("lin").textContent=lin.toFixed(2); $("ang").textContent=ang.toFixed(2);
     if(record && state.capture?.recording) {
       const t=Math.round(performance.now()-state.capture.started);
-      state.capture.samples.push({t,lin,ang});
+      const previous=state.capture.samples.at(-1);
+      const dt=previous?Math.max(0,(t-previous.t)/1000):0;
+      const commandedSpeed=Math.hypot((previous?previous.lin+lin:lin)/2,((previous?previous.ang+ang:ang)/2)*MAX_LIN/MAX_ANG);
+      const distance=(previous?.distance||0)+commandedSpeed*dt;
+      state.capture.samples.push({t,lin,ang,distance});
       updateCaptureView();
     }
     if(state.connected) webCmd.publish(new ROSLIB.Message({linear:{x:lin,y:0,z:0},angular:{x:0,y:0,z:ang}}));
   }
+  function setLedProgress(value){const next=Math.max(0,Math.min(12,Math.round(value)));if(next===state.led)return;state.led=next;if(state.connected)ledProgress.publish(new ROSLIB.Message({data:next}));$("led-progress-label").textContent=`Onboard ring: ${next}/12 path segments`}
   function zeroControl() { state.stick={x:0,y:0}; state.keys.clear(); state.zeroTicks=ZERO_TICKS; sendTwist(0,0); }
-  function emergencyStop() { if(state.replay){clearInterval(state.replay.timer);state.replay=null}zeroControl();setSource("none");updateCaptureView(); }
+  function emergencyStop() { if(state.replay){clearInterval(state.replay.timer);state.replay=null}if(state.autonomyMode!=="none")publishMode("none");zeroControl();setSource("none");updateCaptureView(); }
   function keyVector(){const k=state.keys;return{x:(k.has("ArrowRight")||k.has("d")?1:0)-(k.has("ArrowLeft")||k.has("a")?1:0),y:(k.has("ArrowUp")||k.has("w")?1:0)-(k.has("ArrowDown")||k.has("s")?1:0)}}
   function deadzone(v){const a=Math.abs(v),d=.12;return a<d?0:Math.sign(v)*(a-d)/(1-d)}
   function gamepadVector(){for(const p of (navigator.getGamepads?navigator.getGamepads():[])){if(!p||!p.connected)continue;if(p.buttons[1]?.pressed){emergencyStop();return null}const x=deadzone(p.axes[0]||0),y=deadzone(-(p.axes[1]||0));if(x||y)return{x,y}}return null}
@@ -345,28 +362,57 @@
     if(!count){timeline.innerHTML='<div class="empty">No capture yet.</div>';return}
     const fragment=document.createDocumentFragment();cap.samples.slice(0,500).forEach(s=>{const row=document.createElement("div");row.className="timeline-row";row.innerHTML=`<span>${(s.t/1000).toFixed(2)} s</span><span>linear ${s.lin.toFixed(2)}</span><span>turn ${s.ang.toFixed(2)}</span>`;fragment.appendChild(row)});timeline.appendChild(fragment);
   }
-  function startCapture(){if(!state.connected){toast("Connect the web link before recording");return}stopReplay();setSource("web");state.capture={recording:true,locked:false,started:performance.now(),samples:[]};state.zeroTicks=0;zeroControl();updateCaptureView();toast("Capture started")}
+  function startCapture(){if(!state.connected){toast("Connect the web link before recording");return}stopReplay();state.capture={recording:true,locked:false,started:performance.now(),samples:[]};setSource("web");state.zeroTicks=0;setLedProgress(0);zeroControl();updateCaptureView();toast("Capture started")}
   function stopCapture(){if(!state.capture?.recording)return;sendTwist(0,0);state.capture.recording=false;state.capture.locked=true;state.stick={x:0,y:0};state.keys.clear();setSource("none");updateCaptureView();toast("Capture stopped; controls locked")}
-  function clearCapture(){stopReplay();state.capture={recording:false,locked:false,started:0,samples:[]};setSource("web");updateCaptureView()}
+  function clearCapture(){stopReplay();state.capture={recording:false,locked:false,started:0,samples:[]};setLedProgress(0);setSource("web");updateCaptureView()}
   function stopReplay(){if(state.replay){clearInterval(state.replay.timer);state.replay=null}state.stick={x:0,y:0};state.keys.clear();sendTwist(0,0,false);setSource("none");updateCaptureView()}
-  function replayCapture(){const samples=state.capture?.samples;if(!samples?.length||!state.connected)return;setSource("web");state.stick={x:0,y:0};state.keys.clear();let i=0;const start=performance.now();state.replay={timer:setInterval(()=>{const elapsed=performance.now()-start;while(i<samples.length&&samples[i].t<=elapsed){sendTwist(samples[i].lin,samples[i].ang,false);i++}if(i>=samples.length){stopReplay();toast("Replay complete")}},10)};updateCaptureView();toast("Replay started")}
+  function replayCapture(){const samples=state.capture?.samples;if(!samples?.length||!state.connected)return;state.replay={timer:null};setSource("web",true);state.stick={x:0,y:0};state.keys.clear();setLedProgress(0);let i=0;const start=performance.now(),totalDistance=samples[samples.length-1].distance||0,duration=samples[samples.length-1].t||1;state.replay.timer=setInterval(()=>{const elapsed=performance.now()-start;while(i<samples.length&&samples[i].t<=elapsed){const sample=samples[i];sendTwist(sample.lin,sample.ang,false);const fraction=totalDistance>0?sample.distance/totalDistance:sample.t/duration;setLedProgress(Math.floor(Math.min(1,fraction)*12));i++}if(i>=samples.length){setLedProgress(12);stopReplay();toast("Replay complete")}},10);updateCaptureView();toast("Replay started")}
   $("capture-start").addEventListener("click",startCapture);$("capture-stop").addEventListener("click",stopCapture);$("capture-clear").addEventListener("click",clearCapture);$("capture-replay").addEventListener("click",replayCapture);$("replay-abort").addEventListener("click",()=>{stopReplay();toast("Replay stopped")});
-  function toggleCamera(enabled){if(!state.connected){toast("ROS link is offline");$("camera-toggle").checked=state.camera;return}state.cameraBusy=true;$("camera-toggle").disabled=true;cameraService.callService(new ROSLIB.ServiceRequest({data:enabled}),r=>{state.cameraBusy=false;$("camera-toggle").disabled=false;if(!r.success){$("camera-toggle").checked=state.camera;toast(r.message||"Camera request failed");return}state.camera=enabled;$("camera-toggle").checked=enabled;$("camera-state").textContent=enabled?"Camera encoder enabled":"Camera encoder stopped";$("camera-view").src=enabled?`http://${location.hostname}:8081/stream.mjpg`:"";toast(r.message)},()=>{state.cameraBusy=false;$("camera-toggle").disabled=false;toast("Camera service unavailable")})}
+  function toggleCamera(enabled){state.camera=enabled;$("camera-toggle").checked=enabled;$("camera-view").src=enabled?`http://${location.hostname}:8889/amb82`:"about:blank";$("camera-hls").hidden=!enabled;$("camera-hls").href=`http://${location.hostname}:8888/amb82`;$("camera-state").textContent=enabled?"Connecting to AMB82 RTSP via MediaMTX...":"Stream hidden; upstream pull stops when no viewers remain";$("camera-health").textContent=enabled?"WebRTC preview requested":"Camera preview hidden";$("camera-dot").style.background=enabled?"#829b36":"#c7c9c2"}
   $("camera-toggle").addEventListener("change",e=>toggleCamera(e.target.checked));
-  async function refreshCameraHealth(){try{const response=await fetch(`http://${location.hostname}:8081/healthz`,{cache:"no-store"});const text=await response.text();const healthy=response.ok;$("camera-dot").style.background=healthy?"#83ae22":"#c7c9c2";$("camera-health").textContent=healthy?`Frames flowing  |  ${text.trim()}`:"No recent frames from camera"}catch(_){$("camera-dot").style.background="#c7c9c2";$("camera-health").textContent="Camera relay unavailable"}}
-  setInterval(refreshCameraHealth,2000);refreshCameraHealth();
   $("source-screen").addEventListener("click",()=>{setSource("web");zeroControl()});
   $("source-pi").addEventListener("click",()=>{if(!state.physical){toast("Pi joystick is not reporting connected yet");return}setSource("physical");zeroControl()});
 
-  function renderTelemetry(){const name=$("filter-name").value.trim().toLowerCase(),op=$("filter-op").value,threshold=Number($("filter-value").value);const filtered=state.telemetry.filter(x=>(!name||String(x.name).toLowerCase().includes(name))&&(op==="any"||(Number.isFinite(threshold)&&(op==="gt"?Number(x.value)>threshold:op==="lt"?Number(x.value)<threshold:Number(x.value)===threshold))));const body=$("telemetry-rows");body.replaceChildren();if(!filtered.length){body.innerHTML='<tr><td colspan="4" class="empty">No matching sensor samples. IR/ultrasonic decoding is not connected yet.</td></tr>';$("trend-summary").textContent="Waiting for numeric samples";$("sparkline-path").setAttribute("points","");$("sparkline-area").setAttribute("d","");return}filtered.slice(-200).reverse().forEach(x=>{const row=document.createElement("tr");for(const v of [new Date(x.t).toLocaleTimeString(),x.name,x.value,x.unit||""]){const cell=document.createElement("td");cell.textContent=v;row.appendChild(cell)}body.appendChild(row)});const values=filtered.slice(-60).map(x=>Number(x.value)).filter(Number.isFinite);if(values.length){const min=Math.min(...values),max=Math.max(...values),range=max-min||1,points=values.map((v,i)=>`${values.length===1?300:i*600/(values.length-1)},${66-(v-min)*56/range}`).join(" ");$("sparkline-path").setAttribute("points",points);$("sparkline-area").setAttribute("d",`M0 72 L${points.replaceAll(" "," L")} L600 72 Z`);$("trend-summary").textContent=`${values.length} samples  |  ${min.toFixed(2)}-${max.toFixed(2)}`}else{$("trend-summary").textContent="No numeric samples"}}
+  function lineDescription(value){return ["Both probes on black","Left probe black; correcting left","Right probe black; correcting right","Both probes white; line lost"][value]||"Unknown sensor state"}
+  function refreshSensorUI(){
+    const now=Date.now(),lineFresh=state.lineState!==null&&now-state.lineAt<600,rangeFresh=state.distanceCm!==null&&now-state.distanceAt<600;
+    $("line-value").textContent=lineFresh?String(state.lineState):"--";
+    $("line-meaning").textContent=lineFresh?lineDescription(state.lineState):"No fresh reading on port 9";
+    $("line-badge").textContent=lineFresh?"LIVE SENSOR":"WAITING FOR SENSOR";$("line-badge").classList.toggle("live",lineFresh);$("line-badge").classList.toggle("soon",!lineFresh);
+    $("line-start").disabled=!lineFresh||state.autonomyMode!=="none";
+    $("line-stop").disabled=state.autonomyMode!=="line";
+    $("ultrasonic-value").textContent=rangeFresh?state.distanceCm.toFixed(1):"--";
+    $("analytics-ultrasonic").textContent=rangeFresh?state.distanceCm.toFixed(1):"--";
+    $("analytics-ir").textContent=lineFresh?String(state.lineState):"--";
+    $("avoid-badge").textContent=rangeFresh?"LIVE RANGE":"WAITING FOR RANGE";$("avoid-badge").classList.toggle("live",rangeFresh);$("avoid-badge").classList.toggle("soon",!rangeFresh);
+    $("avoid-start").disabled=!rangeFresh||state.autonomyMode!=="none";
+    $("avoid-stop").disabled=state.autonomyMode!=="avoid";
+  }
+  function startAutonomy(mode){
+    if(state.capture?.locked&&!state.replay){toast("Controls are locked by the stopped capture; replay, clear, or start a new capture");return}
+    const fresh=mode==="line"?state.lineState!==null&&Date.now()-state.lineAt<600:state.distanceCm!==null&&Date.now()-state.distanceAt<600;
+    if(!state.connected||!fresh){toast("Wait for a fresh sensor reading before starting");return}
+    setSource("auto");autonomyHeartbeat.publish(new ROSLIB.Message({data:true}));publishMode(mode);state.autonomyStatus="Armed";refreshSensorUI();
+  }
+  function stopAutonomy(){publishMode("none");emergencyStop();state.autonomyStatus="Stopped";$("line-status").textContent="Stopped";$("avoid-status").textContent="Stopped";refreshSensorUI()}
+  $("line-start").addEventListener("click",()=>startAutonomy("line"));$("line-stop").addEventListener("click",stopAutonomy);
+  $("avoid-start").addEventListener("click",()=>{const value=Number($("obstacle-threshold").value);if(Number.isFinite(value))obstacleThreshold.publish(new ROSLIB.Message({data:Math.max(5,Math.min(100,value))}));startAutonomy("avoid")});
+  $("avoid-stop").addEventListener("click",stopAutonomy);
+  $("obstacle-threshold").addEventListener("change",e=>{const value=Number(e.target.value);if(Number.isFinite(value)&&state.connected)obstacleThreshold.publish(new ROSLIB.Message({data:Math.max(5,Math.min(100,value))}))});
+  setInterval(()=>{if(state.autonomyMode!=="none"&&state.connected)autonomyHeartbeat.publish(new ROSLIB.Message({data:true}));refreshSensorUI()},250);
+
+  function renderTelemetry(){const name=$("filter-name").value.trim().toLowerCase(),op=$("filter-op").value,threshold=Number($("filter-value").value);const filtered=state.telemetry.filter(x=>(!name||String(x.name).toLowerCase().includes(name))&&(op==="any"||(Number.isFinite(threshold)&&(op==="gt"?Number(x.value)>threshold:op==="lt"?Number(x.value)<threshold:Number(x.value)===threshold))));const body=$("telemetry-rows");body.replaceChildren();if(!filtered.length){body.innerHTML='<tr><td colspan="4" class="empty">Waiting for decoded sensor samples from the Ranger.</td></tr>';$("trend-summary").textContent="Waiting for numeric samples";$("sparkline-path").setAttribute("points","");$("sparkline-area").setAttribute("d","");return}filtered.slice(-200).reverse().forEach(x=>{const row=document.createElement("tr");for(const v of [new Date(x.t).toLocaleTimeString(),x.name,x.value,x.unit||""]){const cell=document.createElement("td");cell.textContent=v;row.appendChild(cell)}body.appendChild(row)});const values=filtered.slice(-60).map(x=>Number(x.value)).filter(Number.isFinite);if(values.length){const min=Math.min(...values),max=Math.max(...values),range=max-min||1,points=values.map((v,i)=>`${values.length===1?300:i*600/(values.length-1)},${66-(v-min)*56/range}`).join(" ");$("sparkline-path").setAttribute("points",points);$("sparkline-area").setAttribute("d",`M0 72 L${points.replaceAll(" "," L")} L600 72 Z`);$("trend-summary").textContent=`${values.length} samples  |  ${min.toFixed(2)}-${max.toFixed(2)}`}else{$("trend-summary").textContent="No numeric samples"}}
   ["filter-name","filter-op","filter-value"].forEach(id=>$(id).addEventListener("input",renderTelemetry));$("filter-clear").addEventListener("click",()=>{$("filter-name").value="";$("filter-value").value="";$("filter-op").value="any";renderTelemetry()});
 
   ros.on("connection",()=>{state.connected=true;pill("p-ros",true);setSource(state.source);toast("Dashboard connected")});
   ros.on("close",()=>{state.connected=false;state.robot=false;pill("p-ros",false);pill("p-bot",false);if(wsUrl)setTimeout(()=>ros.connect(wsUrl),2000)});
   ros.on("error",()=>{});
   new ROSLIB.Topic({ros,name:"/mbot/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.robot=m.data;pill("p-bot",m.data)});
-  new ROSLIB.Topic({ros,name:"/camera/enabled",messageType:"std_msgs/Bool"}).subscribe(m=>{state.camera=m.data;$("camera-toggle").checked=m.data;$("camera-toggle").disabled=false;$("camera-state").textContent=m.data?"Camera encoder enabled":"Camera encoder stopped";$("camera-view").src=m.data?`http://${location.hostname}:8081/stream.mjpg`:""});
   new ROSLIB.Topic({ros,name:"/mbot/physical_joystick/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.physical=m.data;pill("p-physical",m.data);$("source-pi").disabled=!m.data;if(!m.data&&state.source==="physical")emergencyStop()});
+  lineStateTopic.subscribe(m=>{state.lineState=m.data;state.lineAt=Date.now();refreshSensorUI()});
+  ultrasonicTopic.subscribe(m=>{state.distanceCm=Number(m.data);state.distanceAt=Date.now();refreshSensorUI()});
+  autonomyStatus.subscribe(m=>{state.autonomyStatus=m.data;if(/disarmed|operator link lost/.test(m.data)){state.autonomyMode="none";setSource("none");toast(m.data)}if(state.view==="line")$("line-status").textContent=m.data;if(state.view==="avoid")$("avoid-status").textContent=m.data;refreshSensorUI()});
+  ledProgress.subscribe(m=>{state.led=m.data;$("led-progress-label").textContent=`Onboard ring: ${state.led}/12 path segments`;$("led-dot").style.background=state.led?"#83ae22":"#c7c9c2"});
   telemetry.subscribe(message=>{try{const values=JSON.parse(message.data);(Array.isArray(values)?values:[values]).forEach(x=>{if(x&&x.name!==undefined&&x.value!==undefined)state.telemetry.push({...x,t:x.timestamp||Date.now()})});if(state.telemetry.length>1000)state.telemetry.splice(0,state.telemetry.length-1000);$("telemetry-state").textContent=state.telemetry.length?`${state.telemetry.length} samples`:"Waiting for sensor data";renderTelemetry()}catch(_){}});
   updateCaptureView();if(wsUrl)ros.connect(wsUrl);else toast("Open this dashboard from the Raspberry Pi web address to connect to ROS.");
 })();

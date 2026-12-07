@@ -1,50 +1,49 @@
-# Raspberry Pi 5 clean setup and system walkthrough
+# mBot Ranger: clean AMB82 setup and protocol guide
 
-This guide resets the old `camera_ros`/`web_video_server` setup and installs the lighter
-camera path used by this repository:
+This guide matches the current source. The Pi CSI camera / `rpicam-vid` path has been
+removed. The AMB82 Mini supplies RTSP on port 554; MediaMTX proxies it to browser
+WebRTC/HLS only while the dashboard has a viewer.
 
 ```text
-Browser ──HTTP :8080──► static control page
-Browser ──WebSocket :9090──► rosbridge ──ROS 2 /cmd_vel──► mBot bridge
-Browser ◄──HTTP multipart MJPEG :8081── MJPEG relay ◄──TCP 127.0.0.1:8888── rpicam-vid
-mBot bridge ──Bluetooth RFCOMM──► Ranger
+Phone / laptop
+  HTTP :8080  dashboard
+  WebSocket :9090  rosbridge JSON control
+  WebRTC :8889  AMB82 camera preview (HLS fallback :8888)
+       |                                  ^
+       v                                  |
+Raspberry Pi 5 / Ubuntu 24.04 / ROS 2 Jazzy
+  rosbridge -> /cmd_vel/web ---\
+  physical joystick -> /cmd_vel/physical -> controller_mux -> /cmd_vel -> Ranger bridge
+  autonomy_manager -> /cmd_vel/auto ---/                         |
+  MediaMTX --RTSP pull on demand--> AMB82 Mini                    RFCOMM ch 1
+  Ranger bridge --sensor queries / LED packets------------------> Me Auriga
 ```
 
-The camera stays outside ROS. `rpicam-vid` produces JPEG frames; a small Python
-standard-library relay converts its raw TCP byte stream into HTTP multipart MJPEG for an
-HTML `<img>`. This removes the `camera_ws` source build, camera ROS node, ROS image
-messages, and `web_video_server`.
+## 1. Commit the project before cleaning the Pi
 
-## 0. Before cleanup
-
-Commit and push the project changes from the development computer first. The old Pi runner
-and deployment will be removed; later the new runner will download the committed version.
-Make sure any work in the Pi's nested `Mbot_Ranger_Telemetry` checkout is pushed or backed
-up.
-
-From the project root on the development computer, review then commit the intended files:
+From the project root on the development computer, review and push the changes:
 
 ```bash
 git status --short
-git add .github/workflows/deploy.yml deploy src/mbot_ranger_teleop docs/PI5_CLEAN_SETUP_DEEP_DIVE.md
-git commit -m "Use lightweight rpicam MJPEG streaming"
+git add .github/workflows/deploy.yml deploy src/mbot_ranger_teleop docs
+git commit -m "Integrate Ranger sensors and AMB82 RTSP camera"
 git push origin main
 ```
 
-`git status --short` lists modified/untracked paths. `git add` stages only the workflow,
-deployment assets, app package, and guide listed. `git commit -m` records them locally
-with the quoted message. `git push origin main` sends the commit to GitHub's `main`
-branch; the workflow is manual-only, so this push does not deploy by itself. Review the
-staged file list before committing if you have unrelated edits.
+`git status --short` lists local edits. `git add` stages the workflow, deployment files,
+app, and docs. `git commit -m` records them locally. `git push origin main` sends the
+commit to GitHub; this workflow has a manual trigger, so that push does not deploy by
+itself. Check the staged files first if you have unrelated work.
 
-These steps remove the old teleop service, registered GitHub runner, camera source
-workspace, and generated colcon output. They keep the OS-installed Raspberry Pi camera
-stack because the verified `rpicam-vid` command is needed. Do not purge
-`rpicam-apps-rpi`, `libcamera-rpi`, or `libpisp-rpi`.
+## 2. Remove the old deployment and Raspberry Pi camera stack
 
-## 1. Remove the old teleop service
+The cleanup is intentionally targeted. It removes the previous teleop unit, old runner,
+old camera build workspace, and old rpicam PPA/packages. It does not remove your home
+directory or the project checkout. Back up any unpushed files first.
 
-Run as the Linux account that owns the service (here, `srao`):
+### Stop/remove the teleop unit
+
+Run as `srao`:
 
 ```bash
 systemctl --user disable --now mbot-ranger-teleop.service
@@ -54,58 +53,63 @@ systemctl --user daemon-reload
 systemctl --user reset-failed
 ```
 
-- `systemctl --user` talks to this user's systemd manager, not the machine-wide manager.
-- `disable` removes the link that starts the unit at login/boot; `--now` also stops it now.
-- `rm -f` removes only the specified unit and local Bluetooth-address file; `-f` avoids
-  an error when either is already absent.
-- `daemon-reload` makes systemd rescan unit files. `reset-failed` clears the old failed
-  state.
+`systemctl --user` manages this account's unit. `disable` removes its boot link and
+`--now` stops it immediately. `rm -f` removes only the named unit/environment files.
+`daemon-reload` makes systemd reload unit definitions; `reset-failed` clears old failure
+state. If the unit is already absent, continue.
 
-If systemd says the unit is missing, continue with the remaining commands.
+### Unregister/remove the old GitHub Actions runner
 
-## 2. Remove the old always-on GitHub runner
-
-The Actions runner and teleop are different programs. To unregister the old runner, open
-**Repository → Settings → Actions → Runners**, choose the old Pi runner, and get the
-short-lived removal token from GitHub's removal instructions. Never paste that token into
-chat or commit it.
-
-If the runner was installed as a machine service, run these from its installation folder
-(usually `/home/srao/actions-runner`):
+In **Repository Settings -> Actions -> Runners**, choose the old Pi runner and use
+GitHub's remove instructions to get a temporary removal token. Do not share that token.
+From the runner install folder (typically `~/actions-runner`):
 
 ```bash
 cd "$HOME/actions-runner"
 sudo ./svc.sh stop
 sudo ./svc.sh uninstall
+./config.sh remove --token YOUR_TEMPORARY_REMOVE_TOKEN
 ```
 
-Then deregister the runner. Substitute the short-lived token generated by GitHub:
-
-```bash
-./config.sh remove --token YOUR_SHORT_LIVED_REMOVE_TOKEN
-```
-
-After the runner no longer appears in GitHub, verify the folder before deleting it:
+After GitHub no longer lists the runner, confirm the path before deleting its dedicated
+folder:
 
 ```bash
 pwd
 ```
 
-It should print `/home/srao/actions-runner`. Only then remove that dedicated installation:
+It must print `/home/srao/actions-runner`. Then:
 
 ```bash
 cd "$HOME"
 rm -rf -- "$HOME/actions-runner"
 ```
 
-`rm -rf` recursively deletes the named runner folder without prompting. Do not change the
-target to `/`, `$HOME`, or any directory you have not verified. We will reinstall the
-runner without a background service, then run it only during a deployment.
+`rm -rf` recursively deletes that exact runner installation. Do not change its target to
+`$HOME`, `/`, or an unverified path. The new runner will be foreground/on-demand, not a
+background service.
 
-## 3. Clear old generated workspaces
+### Remove the old rpicam path
 
-Remove the former source-built camera workspace and generated build outputs, plus the old
-deployed package copy:
+First check which old packages are present:
+
+```bash
+dpkg -l | grep -E 'rpicam-apps-rpi|libcamera-rpi|libpisp-rpi|ros-jazzy-camera-ros|ros-jazzy-web-video-server'
+```
+
+If listed, remove only those old camera packages:
+
+```bash
+sudo apt remove rpicam-apps-rpi libcamera-rpi libpisp-rpi ros-jazzy-camera-ros ros-jazzy-web-video-server
+sudo add-apt-repository --remove ppa:manajev/pi5-camera
+sudo apt update
+```
+
+If some package names are not installed, omit them from `apt remove`. Removing the PPA
+does not uninstall packages by itself; the `apt remove` command handles the installed
+camera packages. The AMB82 stream is external and does not use Pi camera drivers.
+
+### Clear former ROS outputs and camera source checkout
 
 ```bash
 rm -rf -- "$HOME/camera_ws"
@@ -114,409 +118,200 @@ rm -rf -- "$HOME/mbot_ws/src/mbot_ranger_teleop"
 mkdir -p "$HOME/mbot_ws/src"
 ```
 
-These are exact subdirectories. They do **not** remove the nested `Mbot_Ranger_Telemetry`
-clone at the root of `mbot_ws`; keep it as a backup or remove it only after verifying its
-Git status and confirming all work is pushed. The new deployment uses `colcon --base-paths
-src`, so the nested clone will not be scanned or cause the old duplicate-package error.
+This removes the old `camera_ws`, generated colcon output, and deployed app copy. It does
+not remove `~/mbot_ws/Mbot_Ranger_Telemetry`, the nested source clone; inspect its Git
+status and only remove it after confirming its work is pushed/backed up. The deploy build
+uses `--base-paths src` so the nested clone is not searched.
 
-The old camera driver packages are no longer runtime dependencies. If no other ROS project
-on this Pi uses them, remove just those packages:
+## 3. Check the AMB82 RTSP endpoint
 
-```bash
-sudo apt remove ros-jazzy-camera-ros ros-jazzy-web-video-server
+The AMB82 Mini RTSP example uses port 554; the exact URL can include a stream path or
+credentials depending on the firmware sketch. The AMB82 documentation gives
+`rtsp://<board-ip>:554` as an example URL. [AMB82 RTSP example](https://ameba-doc-arduino-sdk.readthedocs-hosted.com/en/latest/ameba_pro2/amb82-mini/Example_Guides/Multimedia/AutoDayAndNight.html)
+
+From the laptop, verify the RTSP stream with the URL you already use:
+
+```powershell
+ffplay -rtsp_transport tcp -i rtsp://<AMB82_IP>:554
 ```
 
-This does not remove the separately installed `rpicam-apps-rpi` Pi camera stack.
+`ffplay` is FFmpeg's player. `-rtsp_transport tcp` forces RTSP media over TCP (rather
+than UDP); `-i` marks the input URL. Replace `<AMB82_IP>` and add the stream path if the
+board firmware requires one. This validates the board-to-client stream before involving
+the Pi or dashboard.
 
-## 4. Verify the camera before ROS
+The Pi must be on a network that can reach the AMB82 address. `AMB82_RTSP_URL` is read by
+systemd and passed to MediaMTX at launch. Do not include credentials in screenshots or
+commit them into source control.
 
-Keep the working Pi 5 camera packages installed and test the full capture path:
+## 4. Install MediaMTX on the Pi
+
+Browsers do not play an `rtsp://` URL directly. MediaMTX pulls the RTSP source and offers
+WebRTC and HLS pages that browsers can display. [MediaMTX browser readers](https://mediamtx.org/docs/read/web-browsers)
+The RTSP source is configured `sourceOnDemand`, so MediaMTX starts pulling only when a
+browser reader connects and stops after readers leave. [MediaMTX RTSP source settings](https://mediamtx.org/docs/publish/rtsp-cameras-and-servers)
+
+Install the official standalone ARM64 binary (this guide pins the release checked for
+this project):
 
 ```bash
-command -v rpicam-vid
-cam -l
-cam -c 1 --capture --file=/tmp/camera-check.ppm
+cd /tmp
+wget https://github.com/bluenviron/mediamtx/releases/download/v1.22.1/mediamtx_v1.22.1_linux_arm64.tar.gz
+tar -xzf mediamtx_v1.22.1_linux_arm64.tar.gz
+sudo install -m 755 mediamtx /usr/local/bin/mediamtx
+mediamtx --version
 ```
 
-`cam -c 1` selects camera index 1 from `cam -l`; `--capture` starts frame capture and
-continues until Ctrl+C; `--file` names its output path. `/tmp` is temporary storage.
+- `cd /tmp` uses temporary storage for the archive.
+- `wget URL` downloads the ARM64 Linux release archive.
+- `tar -xzf`: `-x` extracts, `-z` handles gzip, `-f` selects the archive file.
+- `install -m 755` copies the binary to `/usr/local/bin` and sets owner read/write/execute
+  plus group/other read/execute permissions.
+- `mediamtx --version` reports the installed build.
 
-`command -v` shows which executable the shell will run. `cam -l` detects the sensor, but
-does not prove frames arrive. Capture must proceed without a camera frontend timeout. A
-timeout after IMX219 detection points to CSI cable seating, cable type, connector, or the
-sensor. The Pi 5 connector is mini 22-pin; Camera Module v2 is standard 15-pin, so use a
-standard-to-mini cable. Power the Pi off and unplug it before touching the cable.
+The app's `config/mediamtx.yml` sets the path name `amb82`, WebRTC HTTP port 8889, HLS
+port 8888, WebRTC media UDP port 8189, TCP RTSP pulling, and on-demand source behavior.
+The launch process overrides the path's RTSP source from `AMB82_RTSP_URL`. MediaMTX's
+configuration can be overridden using `MTX_...` environment variables. [MediaMTX config](https://mediamtx.org/docs/features/configuration)
 
-## 5. Install the small runtime dependency set
+## 5. Configure the app and RTSP URL
 
-The project uses ROS 2 Jazzy for controls and the existing web socket bridge. The camera
-path is native `rpicam-vid` plus Python standard-library networking; no `camera_ros`,
-`web_video_server`, `camera_ws`, pip packages, OpenCV, or FFmpeg are needed on the Pi for
-the app itself. (FFmpeg was used only by the Windows `ffplay` diagnostic client.)
+Install ROS runtime/build tools and the optional ADC driver:
 
 ```bash
 sudo apt update
-sudo apt install ros-jazzy-rosbridge-server ros-jazzy-std-srvs bluez python3-colcon-common-extensions python3-spidev rsync
-```
-
-- `sudo` runs a command with administrator privileges.
-- `apt update` refreshes package indexes; it does not upgrade installed packages.
-- `apt install` installs the named packages.
-- `ros-jazzy-rosbridge-server` carries WebSocket JSON messages between browser and ROS.
-- `ros-jazzy-std-srvs` provides the `SetBool` service used by the camera on/off switch.
-- `bluez` provides Bluetooth services/tools used by the RFCOMM stack.
-- `python3-colcon-common-extensions` provides the ROS workspace builder.
-- `rsync` copies the package source during a deploy.
-
-Check that `rpicam-vid` remains installed (in this setup it came from the Pi 5 camera
-package repository already configured on the Pi):
-
-```bash
-command -v rpicam-vid
-```
-
-If setting up a fresh Ubuntu 24.04 Pi 5 where it is missing, the previously tested
-community PPA provides the Pi 5 camera stack. It is not an official Canonical/Raspberry Pi
-repository; inspect its details before adding it:
-
-```bash
-sudo apt install software-properties-common
-sudo add-apt-repository -y ppa:manajev/pi5-camera
-sudo apt update
-sudo apt install rpicam-apps-rpi
-```
-
-`software-properties-common` supplies `add-apt-repository`; `-y` accepts its confirmation
-prompt; the PPA package supplies `rpicam-vid`, `cam`, and Pi 5 libcamera/PiSP libraries.
-Reboot if package installation updates the kernel or firmware, then rerun `cam -l` and
-the actual capture check before continuing.
-The camera manager prepends `/usr/lib/aarch64-linux-gnu` to `LD_LIBRARY_PATH` for the
-`rpicam-vid` child only. ROS Jazzy can place its generic libcamera earlier in the parent
-environment; giving the camera process the Pi camera libraries first avoids that conflict
-without changing library resolution for the rest of ROS.
-
-## 6. Configure the robot address and user service manager
-
-Create the app workspace and local configuration file. Replace the sample Bluetooth MAC
-with the address paired to this Ranger:
-
-```bash
+sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions python3-spidev rsync
 mkdir -p "$HOME/mbot_ws/src" "$HOME/.config/systemd/user"
 cat > "$HOME/.config/mbot-ranger-teleop.env" <<'EOF'
 MBOT_ADDRESS=00:1B:10:60:0C:8D
+AMB82_RTSP_URL=rtsp://192.168.1.60:554
 EOF
 chmod 600 "$HOME/.config/mbot-ranger-teleop.env"
 sudo loginctl enable-linger "$USER"
 ```
 
-- `mkdir -p` creates directories and missing parents, and succeeds if they already exist.
-- The quoted here-document writes the address literally without shell variable expansion.
-- `chmod 600` gives the owner read/write permission and no permissions to other users.
-- `loginctl enable-linger` keeps the user's systemd manager alive after logout and makes
-  user services available at boot. It does **not** start teleop by itself.
+Replace the sample MAC and IP with your paired Ranger address and AMB82 address. `apt
+update` refreshes indexes; `apt install` installs ROS rosbridge, BlueZ, colcon, the Python
+SPI driver for the optional physical joystick ADC, and rsync for deployments. `mkdir -p`
+creates workspace/config directories. The quoted here-document writes the local addresses.
+`chmod 600` restricts the file to its owner. `enable-linger` keeps the user's systemd
+manager available when logged out; the teleop service itself remains on-demand.
 
-## 7. Register a GitHub runner without a background service
+If the AMB82 URL has credentials, put them in the environment file, not the Git repo. If
+its RTSP URL requires a path (for example `/live`), include that path in `AMB82_RTSP_URL`.
 
-In GitHub, open **Repository → Settings → Actions → Runners → New self-hosted runner**.
-Choose **Linux**, **ARM64**, and add the custom label `rpi`. Run GitHub's generated
-download/configuration commands on the Pi as `srao`; the registration token is
-short-lived, so use the current values shown by GitHub.
+## 6. Manual-only GitHub deployment
 
-Do **not** run `sudo ./svc.sh install`. The workflow has a manual trigger only, so the Pi
-runner can stay offline until you need a deployment. Restrict the runner to this repository
-and do not run untrusted pull-request code on it.
+In **Repository Settings -> Actions -> Runners -> New self-hosted runner**, select Linux
+ARM64, use the label `rpi`, and follow GitHub's current setup commands. Run as `srao`; do
+not install it as a system service.
 
-### One on-demand deployment
+For one deployment:
 
-1. In the runner directory, start the agent in the foreground:
+1. On the Pi: `cd ~/actions-runner && ./run.sh`.
+2. On GitHub: **Actions -> Deploy to Raspberry Pi -> Run workflow**, choose `main`.
+3. Wait for green completion, then Ctrl+C in the runner terminal.
 
-   ```bash
-   cd "$HOME/actions-runner"
-   ./run.sh
-   ```
+The hosted test job runs first. The Pi job rsyncs the app to `~/mbot_ws/src`, runs
+`colcon build --base-paths src`, installs/reloads the user unit, disables boot autostart,
+and starts teleop. The runner goes offline when `./run.sh` exits. The workflow uses no SSH
+secrets because the Pi runner connects outbound to GitHub.
 
-   `./run.sh` connects to GitHub and waits for a job. Keep the terminal open.
+`--base-paths src` prevents colcon from finding the old nested repository and duplicate
+package. `rsync -az --delete` (`-a` archive, `-z` compress, `--delete` mirror the exact app
+directory) copies source. `--symlink-install` reduces repeated copy work during builds;
+`--packages-select mbot_ranger_teleop` limits the build to this app.
 
-2. In GitHub select **Actions → Deploy to Raspberry Pi → Run workflow**, choose `main`,
-   and start the workflow. The GitHub-hosted test job runs first. The Pi runner then checks
-   out the repo, copies the package, and builds it.
+## 7. Start and stop teleop
 
-3. The deploy starts the teleop service for immediate use, but leaves it disabled at boot.
-   When the workflow is green, press Ctrl+C in the runner terminal. The runner goes offline;
-   teleop remains active until you stop it.
-
-`RPI_HOST`, `RPI_USER`, `RPI_SSH_KEY`, and `RPI_KNOWN_HOSTS` are not used: the runner on
-the Pi makes an outbound connection to GitHub, so it needs no public IP or inbound SSH.
-After sensor packet decoding is implemented, publish JSON strings on `/mbot/telemetry`,
-for example `{"name":"ultrasonic_front","value":42,"unit":"cm","timestamp":1733500000000}`.
-The dashboard accepts one object or an array of objects and provides name and numeric
-threshold filters plus a small value sparkline. No current bridge code publishes these
-sensor events, so the analytics page correctly remains empty today.
-
-The deployment commands work as follows:
-
-- `rsync -az --delete source/ destination/`: `-a` preserves file metadata recursively,
-  `-z` compresses transfer bytes, and `--delete` removes stale files from the exact target
-  package directory so it mirrors the repository. It is intentionally not pointed at all
-  of `~/mbot_ws`.
-- `colcon build --base-paths src --symlink-install --packages-select mbot_ranger_teleop`:
-  `--base-paths src` searches only the conventional package tree (avoids the user's nested
-  repo clone); `--symlink-install` uses symlinks for package resources where supported;
-  `--packages-select` builds only this app package.
-- `chmod 755`: owner can read/write/execute; group and others can read/execute. This makes
-  the deployed `start-teleop.sh` runnable.
-- `install -m 644 source target`: copies the systemd unit with owner read/write and
-  group/other read-only permissions.
-- `XDG_RUNTIME_DIR="/run/user/$(id -u)"`: tells systemd's user client which per-user
-  runtime socket directory to use; `id -u` expands to the runner account's numeric UID.
-- `systemctl --user daemon-reload`: loads the newly copied unit. `disable ... || true`
-  makes sure deployment doesn't enable teleop on reboot and tolerates a first install
-  where it was never enabled. `stop` shuts down the previous instance, and `start` runs
-  the freshly built app for immediate use.
-
-## 8. Start and stop teleop on demand
-
-After the first successful deployment, start or stop the user service with:
+After the first successful deploy, the dashboard's app service is installed. Start/stop:
 
 ```bash
 systemctl --user start mbot-ranger-teleop.service
 systemctl --user stop mbot-ranger-teleop.service
-```
-
-`start` launches the robot bridge, controller mux, camera manager, physical joystick
-reader, rosbridge, and static page. The camera manager starts `rpicam-vid` and the
-TCP-to-HTTP relay when camera is enabled. `stop` closes all of them. The service is not
-enabled at boot, so it stays off after reboot until manually started or started by a
-deployment.
-
-Inspection and restart commands:
-
-```bash
-systemctl --user restart mbot-ranger-teleop.service
 systemctl --user status mbot-ranger-teleop.service --no-pager
 journalctl --user -u mbot-ranger-teleop.service -f
 ```
 
-`restart` stops and starts the service. `status` reports active state and child processes.
-`journalctl -f` follows new logs; Ctrl+C exits the log viewer, not the service.
+`start` launches ROS, MediaMTX, the robot bridge, sensor poller, autonomy manager, optional
+joystick reader, and static dashboard. `stop` closes them. The unit is disabled at boot so
+it stays off after reboot until explicitly started or deployed.
 
-To test the camera HTTP bridge without opening the main page, use:
+## 8. Camera toggle and browser playback
 
-```bash
-curl -i http://127.0.0.1:8081/healthz
-```
+The dashboard toggle loads or removes an iframe. It does not start/stop the AMB82 camera
+board itself; it starts/stops a MediaMTX reader. Because MediaMTX is configured for
+on-demand source pull, the RTSP connection opens when a reader appears and closes a few
+seconds after the last reader leaves. The built-in WebRTC page is
+`http://<PI_IP>:8889/amb82`; the HLS fallback is `http://<PI_IP>:8888/amb82`. MediaMTX
+documents WebRTC and HLS browser playback at those endpoints. [WebRTC/HLS browser pages](https://mediamtx.org/docs/read/web-browsers)
 
-`-i` displays HTTP response headers. A healthy response includes `200` and a recent frame
-age; `503` means no camera frames are arriving. The browser feed is
-`http://<pi-ip>:8081/stream.mjpg`.
+Open the main UI at `http://<PI_IP>:8080`. On a LAN, allow inbound TCP 8080 (dashboard),
+9090 (rosbridge), 8889 (WebRTC signaling), and 8888 (HLS fallback), plus UDP 8189
+(WebRTC media). RTSP port 554 is an outbound Pi-to-AMB82 connection. If the WebRTC view
+does not connect, try the HLS fallback link. MediaMTX needs a correct LAN ICE candidate
+for WebRTC across network boundaries; local Wi-Fi is the target setup.
 
-### Dashboard mode behavior
+## 9. Sensor modes and LED ring
 
-- **Controller:** the touchscreen/desktop joystick and browser gamepad publish `/cmd_vel/web`.
-  The Pi joystick is a separate `/cmd_vel/physical` source. `controller_mux` allows only
-  one source at a time. The red STOP, spacebar, page hide, or page focus loss selects
-  `none` and sends zero.
-- **Path replay:** start capture, drive with the screen joystick, then stop capture. The
-  browser stores timestamped `linear.x` and `angular.z` messages in memory, sends a final
-  zero, and deselects the source; the joystick is locked. Replay republishes those exact
-  values at the recorded relative times. It does not know the robot's position, compensate
-  wheel slip, or build a map. Captures are limited to five minutes and are lost when the
-  page is reloaded.
-- **Camera switch:** calls ROS service `/camera/set_enabled` (`std_srvs/SetBool`). `true`
-  starts `rpicam-vid` and the relay; `false` terminates both. `/camera/enabled` reports
-  process state, while `/healthz` reports whether frames actually arrive.
-- **Line follower / obstacle avoidance:** shown but start buttons are disabled. Current
-  project code does not decode the Ranger's IR or ultrasonic packets. An always-right
-  algorithm must not run without confirmed range data.
-- **Analytics:** subscribes to `/mbot/telemetry` (`std_msgs/String`). A future publisher
-  should send one JSON object or an array with `name`, numeric `value`, optional `unit`,
-  and optional millisecond `timestamp`, for example
-  `{"name":"ultrasonic_front","value":42,"unit":"cm","timestamp":1733500000000}`.
-  The UI filters by name and numeric threshold and draws a small sparkline; with no
-  telemetry publisher the table stays empty.
-- **Power, encoders, temperature/vibration, ESP32-CAM VSLAM, and guided reinforcement
-  learning:** labeled coming soon; no fake values or behavior are generated.
+The bridge polls two request/reply sensors, alternating at 10 total requests per second:
+line follower port 9 and ultrasonic port 10 (about 5 reads/second each). Makeblock's
+request layouts are used by `python-for-mbot`; replies carry an extension ID, data type,
+payload, and CR/LF terminator. [Reference request packets](https://github.com/xeecos/python-for-mbot/blob/master/lib/mBot.py)
 
-### Wiring the 5-wire joystick to the Pi
+Line follower state values are 0..3: 0 both probes on black, 1 left black/right white,
+2 left white/right black, 3 both white/line lost. [Makeblock line follower states](https://support.makeblock.com/hc/en-us/articles/16579569534999-About-Me-Line-Follower)
+Ultrasonic returns centimeters; the Ranger module range is documented as 3..400 cm.
+[Makeblock ultrasonic module](https://support.makeblock.com/hc/en-us/articles/12403423469463-About-Me-Ultrasonic-Sensor-for-mBot-Ranger)
 
-The Raspberry Pi 5 has no analog input pins. `Vrx` and `Vry` cannot be read by connecting
-them directly to GPIO; an ADC is required. Use an MCP3008 10-bit SPI ADC, and power the
-joystick and ADC at **3.3 V** so analog outputs never exceed Pi-safe voltage. Do not connect
-the joystick's `+5V` lead to a Pi GPIO or ADC input. If the joystick module only works from
-5 V, add a correctly sized voltage divider/level shifter to each analog output and the
-switch signal before connecting them to the 3.3 V ADC.
+Hardware compatibility note: Makeblock documents the line follower's blue-tag dual-digital
+connector for Auriga ports 6–10, and Ranger factory examples commonly use port 9. The app
+defaults to port 9. Move the currently reported port-1 cable to port 9 before using
+line-follow mode; other compatible ports can be selected with `line_port:=N`.
 
-Enable SPI in Ubuntu's Pi firmware config by adding `dtparam=spi=on` to
-`/boot/firmware/config.txt`, then reboot. The apt setup above installs `python3-spidev`.
-The physical joystick node reads MCP3008 channels 0/1/2 at 50 Hz by default:
+The line follower drives straight on state 0, corrects left/right on 1/2, and stops on 3
+or stale readings. Obstacle mode drives ahead above its threshold (default 25 cm), turns
+right while an obstacle is within range, and stops on stale/invalid readings. Both modes
+require testing on a stand before floor use.
 
-| Joystick / ADC signal | Connection |
+The bridge also implements onboard RGB ring commands. The Auriga ring has 12 pixels;
+firmware protocol indices are 0..11. [Auriga ring reference](https://github.com/xeecos/python-for-mbot/blob/master/lib/mBot.py)
+During path replay, LED progress is an estimate from commanded distance (there is no wheel
+odometry); each LED represents one twelfth of the estimated route. Each newly detected
+obstacle triggers one brief amber ring blink.
+
+## 10. Physical joystick: analog needs an ADC
+
+Pi 5 GPIO is digital 3.3 V, not analog, and is not 5 V tolerant. [Raspberry Pi GPIO voltage limits](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
+Use an MCP3008 SPI ADC for Vrx/Vry. Connect joystick power to 3.3 V only if its module
+supports it; if it must be powered at 5 V, level-shift both analog axes and the switch
+before the ADC. Do not connect the joystick's +5 V signal directly to Pi GPIO or MCP3008.
+
+| Signal | MCP3008 / Pi connection |
 | --- | --- |
-| Joystick `GND` | Pi GND, e.g. physical pin 6; also MCP3008 AGND and DGND. |
-| Joystick `+5V` / VCC | Power it from Pi 3V3, e.g. physical pin 1, **if its module supports 3.3 V**. Do not use 5 V with unshifted outputs. |
-| Joystick `Vrx` | MCP3008 CH0 (DIP pin 1). |
-| Joystick `Vry` | MCP3008 CH1 (DIP pin 2). |
-| Joystick `SW` | MCP3008 CH2 (DIP pin 3). Configure/preserve a 3.3 V pull-up; the switch should pull low when pressed. |
-| MCP3008 VDD, VREF | Pi 3V3 (physical pin 1 or 17). |
-| MCP3008 AGND, DGND | Pi GND (e.g. physical pin 6). |
-| MCP3008 CLK | Pi GPIO11 / SCLK (physical pin 23). |
-| MCP3008 DOUT | Pi GPIO9 / MISO (physical pin 21). |
-| MCP3008 DIN | Pi GPIO10 / MOSI (physical pin 19). |
-| MCP3008 CS/SHDN | Pi GPIO8 / CE0 (physical pin 24). |
+| Joystick GND | Pi ground and MCP3008 AGND/DGND |
+| Joystick VCC | Pi 3V3 only if supported by the joystick module |
+| Vrx / Vry | MCP3008 CH0 / CH1 |
+| SW | CH2; active-low deadman; 3.3 V pull-up |
+| MCP3008 VDD / VREF | Pi 3V3 |
+| CLK / DOUT / DIN / CS | GPIO11/SCLK pin 23; GPIO9/MISO pin 21; GPIO10/MOSI pin 19; GPIO8/CE0 pin 24 |
 
-The channel number in software is not the MCP3008 package pin number: CH0/1/2 are analog
-inputs, while DIP pins 1/2/3 are where those channels appear on the chip. Check the ADC's
-notch and pin-1 marking before wiring. With SPI enabled and the board wired, start/restart
-teleop and wait for the dashboard's **Pi joystick** status to turn green. Select **Pi
-joystick** as the active source, then hold `SW` as the deadman while moving the stick. The
-dashboard joystick is the default until you explicitly switch sources.
+Enable SPI with `dtparam=spi=on` in `/boot/firmware/config.txt` and reboot. The joystick
+node publishes `/cmd_vel/physical`; select Pi joystick in the dashboard. Hold SW to drive;
+releasing it immediately publishes zero. `/cmd_vel/web`, `/cmd_vel/physical`, and
+`/cmd_vel/auto` are arbitrated through one mux before the bridge.
 
-If the analog X/Y direction is reversed for the way the board is mounted, use the
-`invert_x`/`invert_y` node parameters; recalibrate `center_x`/`center_y` if the neutral
-position drifts. Raw ADC values range from 0 to 1023, with a nominal center near 512.
+## 11. Protocol path and future modes
 
-## 9. Explain the camera command, every flag
+Browser controls travel as a rosbridge JSON WebSocket publish on `/cmd_vel/web`; ROS 2
+delivers `geometry_msgs/Twist` to the controller mux; the selected Twist is mixed and
+clamped, converted to the 10-byte Makeblock movement frame, then written over Bluetooth
+SPP/RFCOMM channel 1. The left signed 16-bit little-endian motor value is negated because
+the motor is mirrored. The bridge sends keepalives every 250 ms and forces zero if
+`/cmd_vel` is silent for 500 ms.
 
-The direct diagnostic command that worked from the PC was:
-
-```bash
-rpicam-vid -t 0 --codec mjpeg --width 1280 --height 720 --framerate 24 --listen -o tcp://0.0.0.0:8888
-```
-
-| Option | Meaning |
-| --- | --- |
-| `rpicam-vid` | Captures video through Raspberry Pi's camera stack and outputs encoded frames. |
-| `-t 0` | Capture duration in milliseconds. Zero means run until interrupted. |
-| `--codec mjpeg` | Encode each frame as an independent JPEG image (Motion JPEG). |
-| `--width 1280` | Request 1280 output pixels horizontally. |
-| `--height 720` | Request 720 output pixels vertically (16:9). |
-| `--framerate 24` | Request 24 frames per second; achievable rate depends on sensor mode, exposure, and load. |
-| `--listen` | Make the TCP output endpoint wait for a connecting client. |
-| `-o` | Choose the encoded output destination. |
-| `tcp://0.0.0.0:8888` | Listen on TCP port 8888 on every Pi network interface. `0.0.0.0` is a bind address; clients connect to the Pi's actual IP. |
-
-The integrated app uses the same capture options but binds its raw TCP source to
-`tcp://127.0.0.1:8888`. Loopback prevents other Wi-Fi devices from reading the raw stream;
-the browser uses HTTP port 8081 instead.
-
-The Windows diagnostic client was:
-
-```powershell
-ffplay -f mjpeg tcp://192.168.137.55:8888
-```
-
-`ffplay` is FFmpeg's media player; `-f mjpeg` selects the MJPEG input demuxer; the URL
-specifies the Pi's reachable LAN address and TCP port. `rpicam-vid` TCP output is **not
-HTTP**. A browser `<img>` cannot open a raw TCP socket, so the application relay converts
-the stream to HTTP multipart MJPEG.
-
-## 10. Camera transport down to bytes
-
-1. The IMX219 sensor sends pixel data over MIPI CSI-2 lanes to the Pi 5 RP1 camera
-   frontend. The PiSP ISP handles image processing; `rpicam-vid` selects a camera mode and
-   asks the stack for 1280×720 frames at 24 fps.
-2. The camera stack encodes every image as JPEG. The TCP sender concatenates complete JPEG
-   byte sequences on loopback port 8888. It is not one TCP connection per frame and not one
-   TCP packet per frame.
-3. TCP provides a reliable, ordered byte stream. The kernel may divide one frame among
-   many reads or return several frames in one read. The relay retains partial data and
-   searches for JPEG Start Of Image `FF D8` and End Of Image `FF D9` markers. JPEG entropy
-   data escapes marker-like bytes, so these delimiters identify complete images. Only the
-   newest frame is cached; old frames are discarded rather than building latency.
-4. For each browser client the relay sends HTTP `200`, content type
-   `multipart/x-mixed-replace; boundary=frame`, then repeated parts. Each part contains
-   `--frame`, `Content-Type: image/jpeg`, `Content-Length`, a blank line, JPEG bytes, and
-   CRLF. The browser understands this multipart response as a continuously changing
-   `<img>` image.
-5. The relay provides `/healthz` separately. It reports `200` only while recent frames
-   arrive; this distinguishes camera capture failure from a browser/network failure.
-
-Approximate camera bit rate is `average compressed JPEG bytes × frames/second × 8`, plus
-TCP/IP, Wi-Fi, and HTTP overhead. JPEG size varies with scene detail. Lower width, height,
-or frame rate reduces work and network bandwidth.
-
-## 11. Browser controls down to Bluetooth bytes
-
-1. Joystick/keyboard input is normalized in JavaScript. The page publishes a ROS
-   `geometry_msgs/Twist` through roslibjs every 100 ms to `/cmd_vel/web`: `linear.x` is
-   forward/backward in m/s and `angular.z` is turn in rad/s. The physical ADC node, when
-   selected, publishes to `/cmd_vel/physical`.
-2. The browser opens a TCP connection to Pi port 9090 and upgrades HTTP to WebSocket
-   (RFC 6455). Each WebSocket frame has a header with FIN/opcode and payload length; browser
-   client frames include a 4-byte masking key and masked payload. The payload is UTF-8 JSON
-   describing a rosbridge `publish` operation for `/cmd_vel/web`; for example, field values
-   are represented as nested `linear` and `angular` objects. TCP may split a WebSocket frame
-   across segments or combine data from successive frames; the WebSocket implementation
-   reconstructs frames before JSON parsing.
-3. `rosbridge_websocket` validates the operation and JSON field types, constructs a ROS
-   `Twist`, and publishes it. `controller_mux` selects exactly one source based on
-   `/control/source` (`web`, `physical`, or `none`), drops stale input after 350 ms, and
-   publishes the selected command on `/cmd_vel`. ROS 2 middleware serializes the message (six IEEE-754
-   64-bit values: linear x/y/z and angular x/y/z) for the selected RMW/DDS implementation.
-   CDR alignment/encapsulation and RTPS packet framing are middleware details and may vary
-   by RMW configuration. Since all ROS participants here are on one Pi, this traffic
-   normally stays on loopback; the robot is not a ROS/DDS participant.
-4. The bridge computes `left = linear - angular` and `right = linear + angular`, clamps
-   inputs, scales the pair to preserve the ratio within `max_speed`, then applies inversion
-   and side swapping. Positive angular velocity means a left turn, so the right side runs
-   faster than the left.
-5. The classic Bluetooth Serial Port Profile is exposed as an RFCOMM stream on channel 1.
-   For each movement update, the app writes the 10-byte Makeblock frame:
-
-   ```text
-   FF 55 07 00 02 05 LL LL RR RR
-   ```
-
-   The first six bytes are the sync/command prefix used by this firmware protocol. `LL LL`
-   is a signed 16-bit little-endian left speed; the app negates it because the physical
-   left motor is mirrored. `RR RR` is the signed 16-bit little-endian right speed. For
-   logical speeds +150/+150, left becomes -150 (`6A FF`) and right is +150 (`96 00`):
-
-   ```text
-   FF 55 07 00 02 05 6A FF 96 00
-   ```
-
-   RFCOMM, like TCP, is a stream: `sendall()` guarantees the bytes are handed to the
-   socket, not that one Bluetooth radio packet equals one command. The Bluetooth stack
-   carries RFCOMM over L2CAP, then Bluetooth ACL radio packets; the stack can segment or
-   combine the stream below Python. The robot firmware interprets the Makeblock frame
-   prefix and command layout.
-6. The bridge refreshes commands as needed and sends a keepalive at least every 250 ms. If
-   `/cmd_vel` is silent for 500 ms, it sends zero speed. On orderly shutdown it sends a
-   stop frame before disconnecting. Sudden power or radio loss cannot guarantee a stop;
-   perform first motion tests with the Ranger's wheels raised.
-
-## 12. Launch arguments and network ports
-
-| Argument | Default | Meaning |
-| --- | --- | --- |
-| `camera` | `true` | Start/stop camera encoder and relay together. |
-| `camera_tcp_port` | `8888` | Raw local TCP MJPEG port. |
-| `camera_http_port` | `8081` | Browser-facing multipart MJPEG HTTP port. |
-| `camera_width` / `camera_height` | `1280` / `720` | Requested encoded frame size. |
-| `camera_framerate` | `24` | Requested frame rate. |
-| `joystick_center_x` / `joystick_center_y` | `512` / `512` | MCP3008 raw center values for physical stick axes. |
-| `joystick_deadzone` | `0.10` | Fraction ignored around the analog center to suppress drift. |
-| `joystick_invert_x` / `joystick_invert_y` | `false` | Flip an axis if physical motion maps opposite to the dashboard labels. |
-| `web_port` | `8080` | Static page HTTP port. |
-| `address` | empty | Robot classic Bluetooth address; required for RFCOMM. |
-| `channel` | `1` | RFCOMM channel. |
-| `max_speed` | `150` | Motor units, maximum 255. |
-| `max_linear` / `max_angular` | `0.5` / `2.0` | Full joystick scale in m/s and rad/s. |
-| `cmd_timeout` | `0.5` | Seconds without commands before bridge stops. |
-| `invert_left`, `invert_right`, `swap_sides` | `false` | Correct physical motor direction/layout. |
-
-The page must be served over HTTP for browser networking. Open
-`http://<pi-ip>:8080`; the page then connects to `ws://<pi-ip>:9090` and
-`http://<pi-ip>:8081/stream.mjpg`. Permit TCP 8080, 8081, and 9090 on a trusted LAN if
-UFW is enabled. Do not expose the unauthenticated teleop services to the public Internet.
-
-## Resource model
-
-- The self-hosted Actions runner is not running between manual deployments.
-- A deployment's `colcon build` uses Pi CPU and storage briefly; it runs only when you
-  manually dispatch the workflow.
-- The teleop service is also on demand and is not enabled at boot. While running, camera
-  capture/encoding and the ROS/web services consume resources. Stop it when not driving.
-- There is no ROS camera source build, raw ROS image copy, or `web_video_server` in this
-  design.
+The AMB82 RTSP stream is not played directly by a browser. MediaMTX pulls the RTSP source,
+then serves WebRTC/HLS; the dashboard's iframe is a reader. No video transcoding is
+configured. VSLAM (ESP32-CAM pose/map), guided reinforcement learning, power monitoring,
+encoders, temperature, and vibration remain coming soon. Sensor analytics receives the
+real port 9/10 readings; it does not synthesize missing data.

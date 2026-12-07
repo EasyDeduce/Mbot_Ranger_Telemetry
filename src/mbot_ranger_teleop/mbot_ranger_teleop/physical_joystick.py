@@ -85,6 +85,7 @@ class PhysicalJoystick(Node):
             x = -x if bool(p("invert_x").value) else x
             y = -y if bool(p("invert_y").value) else y
             message.linear.x = -y * float(p("max_linear").value)
+            # Match browser convention: right is negative ROS yaw; left is positive.
             message.angular.z = -x * float(p("max_angular").value)
         self.command.publish(message)
 

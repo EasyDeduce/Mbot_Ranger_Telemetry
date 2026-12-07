@@ -6,11 +6,12 @@ Drive a Makeblock mBot Ranger from any phone or laptop browser on your WiFi.
 Browser (phone or laptop on the Wi-Fi)
   HTTP :8080 / page
   WebSocket :9090 / rosbridge
-  HTTP :8081 / MJPEG camera stream
+  WebRTC :8889 / AMB82 camera preview
+  HLS :8888 / camera fallback
 
 Raspberry Pi 5 / Ubuntu 24.04 / ROS 2 Jazzy
   rosbridge -> controller mux -> Ranger bridge -> Bluetooth RFCOMM -> mBot Ranger
-  rpicam-vid -> TCP 127.0.0.1:8888 -> MJPEG HTTP relay :8081 -> browser
+  AMB82 Mini RTSP -> MediaMTX on-demand proxy -> WebRTC/HLS -> browser
 ```
 
 The Ranger keeps its **factory firmware** (confirmed on one robot: it reports version
@@ -25,7 +26,8 @@ module's **classic Bluetooth serial port**.
 - Over BLE the robot accepted connections and writes but **ignored every command**.
   The BLE transport is still in the package (`transport:=ble`) but is not the default.
 - Over classic Bluetooth (RFCOMM channel 1, after a one-time pairing) the robot answered
-  version and sensor requests. The LED ring, beep and motors are the next things to confirm.
+  version and sensor requests. Motor commands, sensor polling, and onboard LED-ring commands
+  now use the Ranger's factory protocol.
 
 ## Safety first
 
@@ -43,20 +45,17 @@ module's **classic Bluetooth serial port**.
 
 The package is architecture-independent Python and is intended for a 64-bit Raspberry Pi
 running Ubuntu 24.04 ARM64 with ROS 2 Jazzy. It has been exercised on a Raspberry Pi 5
-with a Camera Module v2 and classic Bluetooth Ranger. Use a Pi model supported by Ubuntu
+with a classic Bluetooth Ranger. Use a Pi model supported by Ubuntu
 24.04 ARM64; a 32-bit OS or Raspberry Pi OS is not the documented ROS Jazzy target.
 Bluetooth classic/RFCOMM must be available and enabled on the Pi.
 
-The camera uses Raspberry Pi's `rpicam-vid` directly. Its raw MJPEG/TCP output stays on
-loopback; a small Python standard-library relay wraps JPEG frames in HTTP multipart MJPEG
-for the browser. This avoids building `camera_ros`, publishing raw ROS images, and running
-`web_video_server`. The camera must pass a real `cam` capture test before ROS teleop can
-stream it.
+The camera is an external AMB82 Mini. MediaMTX pulls its RTSP stream only while the browser
+viewer is open, then serves WebRTC to the dashboard with an HLS fallback. The Raspberry Pi
+camera pipeline is not part of this version.
 
-The Pi runtime needs ROS 2 Jazzy, `rosbridge_server`, BlueZ, colcon, rsync, and the
-already-tested `rpicam-vid` package. The app and MJPEG relay use Python's standard library;
-there is no camera ROS workspace or pip install. The clean setup and deployment guide
-below gives the exact apt commands, cleanup, and build sequence.
+The Pi runtime needs ROS 2 Jazzy, `rosbridge_server`, BlueZ, colcon, `python3-spidev`,
+rsync, and the standalone MediaMTX binary. The clean setup and deployment guide below
+covers removal of the old Pi camera stack and installation of the AMB82 RTSP proxy.
 
 ## Fresh install, cleanup, services, and deep dive
 
@@ -92,22 +91,25 @@ as the example, so replace it with yours.
    - both sides backwards: `invert_left:=true invert_right:=true`
    - only one side backwards: invert just that side
    - left and right swapped: `swap_sides:=true`
+   - screen and physical joystick left/right directions are mapped consistently in the
+     joystick input. The bridge's motor-wiring correction `invert_angular` defaults to
+     `false`; use `invert_angular:=true` only if a test shows all yaw commands reversed.
 4. **Check ROS alone, no browser:**
    ```bash
    ros2 launch mbot_ranger_teleop teleop.launch.py address:=00:1B:10:60:0C:8D
    # in another terminal:
-   ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
+   ros2 topic pub --once /control/source std_msgs/msg/String "{data: web}"
+   ros2 topic pub -r 10 /cmd_vel/web geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
    ```
    The robot drives forward, and stops half a second after you press Ctrl+C.
 5. **Open the page** on any device on the same WiFi: `http://<rpi-ip>:8080`
    (`hostname -I` shows the address). The web link and robot status indicators should
-   turn green. If the page
-   loads but "Web link" stays red, the firewall is the usual cause. Allow TCP ports
-   8080, 8081, and 9090 if UFW is enabled:
-   `sudo ufw allow 8080/tcp && sudo ufw allow 8081/tcp && sudo ufw allow 9090/tcp`.
+  turn green. If UFW is enabled, allow TCP 8080/9090, MediaMTX HTTP 8888/8889, and UDP
+  8189 on the trusted LAN:
+  `sudo ufw allow 8080/tcp && sudo ufw allow 9090/tcp && sudo ufw allow 8888/tcp && sudo ufw allow 8889/tcp && sudo ufw allow 8189/udp`.
 
-To run teleoperation without a camera (or before installing `rpicam-apps`), use
-`ros2 launch mbot_ranger_teleop teleop.launch.py address:=<BT_ADDRESS> camera:=false`.
+The `AMB82_RTSP_URL` value is read by the teleop launch process. The camera toggle opens
+or closes a MediaMTX browser reader; MediaMTX pulls the RTSP source on demand.
 
 ## Parameters
 
@@ -116,20 +118,20 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `transport` | rfcomm | `rfcomm` (classic, works) or `ble` |
-| `camera` | true | Start `rpicam-vid` and the local TCP-to-HTTP MJPEG relay; set false to disable |
-| `camera_tcp_port` | 8888 | Loopback-only raw MJPEG TCP source port |
-| `camera_http_port` | 8081 | HTTP multipart MJPEG port used by the browser |
-| `camera_width`, `camera_height` | 1280, 720 | Encoded video dimensions |
-| `camera_framerate` | 24 | Encoded frames per second |
+| `camera_rtsp_url` | `AMB82_RTSP_URL` | AMB82 Mini RTSP source, e.g. `rtsp://192.168.1.60:554` |
 | `joystick_center_x`, `joystick_center_y` | 512, 512 | MCP3008 neutral ADC readings |
 | `joystick_deadzone` | 0.10 | Ignore this fraction around stick center |
 | `joystick_invert_x`, `joystick_invert_y` | false | Reverse a physical joystick axis if mounted differently |
+| `line_port`, `ultrasonic_port` | 9, 10 | Me line follower and ultrasonic RJ25 ports |
+| `sensor_poll_rate` | 10 | Total alternating sensor requests per second |
+| `led_offset` | 0 | Rotate the 0..11 ring index if physical orientation differs |
 | `address` | empty | Robot's classic Bluetooth address. Required for `rfcomm` |
 | `channel` | 1 | RFCOMM channel (node parameter only) |
 | `max_speed` | 150 | Motor units at full stick, 0 to 255 |
 | `max_linear` | 0.5 | m/s that maps to full speed |
 | `max_angular` | 2.0 | rad/s that maps to full speed |
 | `cmd_timeout` | 0.5 | Seconds without `/cmd_vel` before stopping |
+| `invert_angular` | false | Invert all ROS yaw at the motor bridge only if wheel wiring requires it |
 | `invert_left`, `invert_right`, `swap_sides` | false | Direction fixes |
 
 `web/index.html` has matching `MAX_LIN` and `MAX_ANG` constants; keep them equal to
@@ -144,10 +146,13 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 - **Path replay** records the browser's outgoing velocity values and timestamps, locks
   the stick after capture, and replays that time series. It is timed command playback, not
   localization or closed-loop route following.
-- **Camera** can be enabled/disabled from the dashboard through a ROS service.
-- **Line follower**, **obstacle avoidance**, and sensor analytics are present as UI
-  scaffolds but remain inactive: this project does not yet decode ultrasonic/IR packets or
-  publish `/mbot/telemetry`.
+- **Camera** is the AMB82 RTSP stream proxied to browser WebRTC/HLS by MediaMTX; toggle
+  the browser reader in the dashboard to pull/release the upstream stream on demand.
+- **Line follower** reads the two-probe state from the configured RJ25 port (currently 1); **obstacle avoidance** uses
+  port 10 range and turns right while the path is blocked. Both stop if their sensor data
+  goes stale. Verify readings and motor direction with the Ranger raised before use.
+- **Data analytics** ingests the decoded port 9 and port 10 values, with name/value filters
+  and a sparkline.
 - **Power, encoders, temperature/vibration, Visual SLAM, and guided reinforcement
   learning** are marked coming soon; there is no fake or simulated telemetry.
 
@@ -158,22 +163,27 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
   publishes `/cmd_vel/physical`; the active source is selected on `/control/source`
   (`none`, `web`, or `physical`).
 - `/mbot/connected` (`std_msgs/Bool`) out: true while the Bluetooth link is up.
-- `/camera/set_enabled` (`std_srvs/SetBool`) toggles rpicam; `/camera/enabled` reports the
-  encoder/relay process state.
 - `/mbot/physical_joystick/connected` (`std_msgs/Bool`) reports whether MCP3008 SPI reads
   are working.
-- Camera feed: `http://<rpi-ip>:8081/stream.mjpg` (multipart MJPEG over HTTP). Camera
-  data is not a ROS topic; raw camera TCP is bound to Pi loopback on port 8888.
-- Future sensor telemetry will use `/mbot/telemetry` (`std_msgs/String` JSON); the project
-  does not publish it until IR/ultrasonic request/reply decoding is implemented.
+- `/mbot/line_follower/state` (`std_msgs/UInt8`) returns 0..3 from the two IR probes on
+  configured port 9; `/mbot/ultrasonic/distance_cm` (`std_msgs/Float32`) reports range from port 10.
+- `/mbot/telemetry` (`std_msgs/String`) emits JSON sensor records for analytics.
+- `/autonomy/mode` selects `none`, `line`, or `avoid`; `/autonomy/status` reports the
+  active state; `/autonomy/heartbeat` is required to keep autonomous motion armed.
+- `/mbot/led/progress` (`std_msgs/UInt8`, 0..12) controls the 12-pixel path progress ring;
+  `/mbot/led/blink` flashes the ring on a newly detected obstacle.
+- Camera: MediaMTX receives `AMB82_RTSP_URL` and serves the browser reader at
+  `http://<rpi-ip>:8889/amb82`; HLS fallback is `http://<rpi-ip>:8888/amb82`. Camera data
+  is not a ROS topic.
+- Makeblock documents the Me Line Follower's blue-tag interface for Auriga ports 6–10;
+  Ranger factory examples commonly use port 9. Move the currently reported port-1 cable
+  to port 9 before using line-follow mode; `line_port` can be overridden if needed.
 
 ## Limits, and what to build next
 
-- **No sensor data or odometry yet.** The factory protocol answers requests for the
-  onboard light, sound, temperature and gyro and for an ultrasonic sensor. Reading those
-  is the natural next step (the replies end in `0d 0a`; see `lib/mBot.py` in
-  python-for-mbot for the request packets). Real wheel odometry would need your own
-  Arduino sketch on the Auriga, which needs a working USB cable.
+- **No wheel odometry yet.** The bridge now polls the line follower on port 9 and ultrasonic
+  sensor on port 10. Physical path length and LED progress are estimates from commanded
+  velocity; encoders or a custom Auriga program are needed for measured distance.
 - **Bluetooth range** is roughly 10 m, so the laptop must stay near the robot.
 - Only one device can hold the classic connection at a time.
 

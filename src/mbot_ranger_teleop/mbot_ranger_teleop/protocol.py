@@ -44,6 +44,82 @@ def buzzer_packet(frequency_hz, duration_ms):
     )
 
 
+def request_ultrasonic_packet(ext_id, port):
+    """Ask the Auriga firmware for the Me Ultrasonic distance on an RJ25 port."""
+    return bytes([0xFF, 0x55, 0x04, ext_id & 0xFF, 0x01, 0x01, port & 0xFF])
+
+
+def request_line_follower_packet(ext_id, port):
+    """Ask the Auriga firmware for the two-probe line-follower state on a port."""
+    return bytes([0xFF, 0x55, 0x04, ext_id & 0xFF, 0x01, 0x11, port & 0xFF])
+
+
+def onboard_rgb_led_packet(index, red, green, blue):
+    """Set one onboard Me Auriga RGB ring pixel (indices 0 through 11)."""
+    if not 0 <= int(index) < 12:
+        raise ValueError("onboard RGB LED index must be 0..11")
+    channels = [int(clamp(value, 0, 255)) for value in (red, green, blue)]
+    return bytes([0xFF, 0x55, 0x09, 0x00, 0x02, 0x08, 0x07, 0x02, int(index), *channels])
+
+
+class SensorResponseParser:
+    """Parse Auriga replies: FF 55 extID type payload 0D 0A."""
+
+    _fixed_sizes = {1: 1, 2: 4, 3: 2, 5: 8}
+
+    def __init__(self):
+        self._buffer = bytearray()
+
+    def feed(self, data):
+        self._buffer.extend(data)
+        readings = []
+        while True:
+            start = self._buffer.find(b"\xFF\x55")
+            if start < 0:
+                self._buffer[:] = b"\xFF" if self._buffer.endswith(b"\xFF") else b""
+                break
+            if start:
+                del self._buffer[:start]
+            if len(self._buffer) < 4:
+                break
+            response_type = self._buffer[3]
+            if response_type in self._fixed_sizes:
+                payload_size = self._fixed_sizes[response_type]
+            elif response_type == 4:
+                if len(self._buffer) < 5:
+                    break
+                payload_size = 1 + self._buffer[4]
+            else:
+                del self._buffer[0]
+                continue
+            frame_size = 4 + payload_size + 2
+            if len(self._buffer) < frame_size:
+                break
+            if self._buffer[frame_size - 2:frame_size] != b"\x0D\x0A":
+                del self._buffer[0]
+                continue
+            ext_id = self._buffer[2]
+            payload = bytes(self._buffer[4:frame_size - 2])
+            value = self._decode(response_type, payload)
+            readings.append((ext_id, response_type, value))
+            del self._buffer[:frame_size]
+        return readings
+
+    @staticmethod
+    def _decode(response_type, payload):
+        if response_type == 1:
+            return payload[0]
+        if response_type == 2:
+            return struct.unpack("<f", payload)[0]
+        if response_type == 3:
+            return struct.unpack("<h", payload)[0]
+        if response_type == 4:
+            return payload[1:].decode("utf-8", errors="replace")
+        if response_type == 5:
+            return struct.unpack("<d", payload)[0]
+        raise ValueError(f"unsupported Makeblock response type {response_type}")
+
+
 def mix_twist(linear, angular, max_linear, max_angular, max_speed):
     """Convert a ROS Twist (linear.x, angular.z) to (left, right) motor values.
 

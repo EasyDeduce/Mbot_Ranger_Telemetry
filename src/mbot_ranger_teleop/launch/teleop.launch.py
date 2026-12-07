@@ -28,11 +28,6 @@ def generate_launch_description():
             DeclareLaunchArgument("ultrasonic_port", default_value="10"),
             DeclareLaunchArgument("sensor_poll_rate", default_value="10.0"),
             DeclareLaunchArgument("led_offset", default_value="0"),
-            DeclareLaunchArgument("joystick_center_x", default_value="512"),
-            DeclareLaunchArgument("joystick_center_y", default_value="512"),
-            DeclareLaunchArgument("joystick_deadzone", default_value="0.10"),
-            DeclareLaunchArgument("joystick_invert_x", default_value="false"),
-            DeclareLaunchArgument("joystick_invert_y", default_value="false"),
             DeclareLaunchArgument("transport", default_value="rfcomm", description="rfcomm (classic, works) or ble"),
             DeclareLaunchArgument("address", default_value="", description="robot's classic Bluetooth address, e.g. 00:1B:10:60:0C:8D"),
             DeclareLaunchArgument("max_speed", default_value="150", description="motor units, 0-255"),
@@ -86,20 +81,6 @@ def generate_launch_description():
                 additional_env={
                     "MTX_PATHS_AMB82_SOURCE": LaunchConfiguration("camera_rtsp_url"),
                 },
-            ),
-            Node(
-                package="mbot_ranger_teleop",
-                executable="physical_joystick",
-                output="screen",
-                parameters=[
-                    {
-                        "center_x": ParameterValue(LaunchConfiguration("joystick_center_x"), value_type=int),
-                        "center_y": ParameterValue(LaunchConfiguration("joystick_center_y"), value_type=int),
-                        "deadzone": ParameterValue(LaunchConfiguration("joystick_deadzone"), value_type=float),
-                        "invert_x": ParameterValue(LaunchConfiguration("joystick_invert_x"), value_type=bool),
-                        "invert_y": ParameterValue(LaunchConfiguration("joystick_invert_y"), value_type=bool),
-                    }
-                ],
             ),
             ExecuteProcess(
                 cmd=["python3", "-m", "http.server", LaunchConfiguration("web_port"), "--directory", web_dir],

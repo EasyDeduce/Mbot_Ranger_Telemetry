@@ -165,7 +165,9 @@ class MbotBridge(Node):
                 pending = self._pending_sensors.pop(ext_id, None)
                 if pending is None:
                     continue
-                name, unit = pending
+                name, unit, sent_at = pending
+                if time.monotonic() - sent_at >= 0.6:
+                    continue
                 self._publish_sensor(name, unit, response_type, value)
 
         if not self.link.connected:

@@ -13,10 +13,9 @@ class ControllerMux(Node):
         super().__init__("controller_mux")
         self.declare_parameter("source_timeout", 0.35)
         self.source = "none"
-        self.latest = {"web": (Twist(), 0.0), "physical": (Twist(), 0.0), "auto": (Twist(), 0.0)}
+        self.latest = {"web": (Twist(), 0.0), "auto": (Twist(), 0.0)}
         self.publisher = self.create_publisher(Twist, "/cmd_vel", 10)
         self.create_subscription(Twist, "/cmd_vel/web", self._web, 10)
-        self.create_subscription(Twist, "/cmd_vel/physical", self._physical, 10)
         self.create_subscription(Twist, "/cmd_vel/auto", self._auto, 10)
         self.create_subscription(String, "/control/source", self._set_source, 10)
         self.create_timer(0.05, self._tick)
@@ -27,15 +26,12 @@ class ControllerMux(Node):
     def _web(self, message):
         self._receive("web", message)
 
-    def _physical(self, message):
-        self._receive("physical", message)
-
     def _auto(self, message):
         self._receive("auto", message)
 
     def _set_source(self, message):
         requested = message.data.strip().lower()
-        if requested not in {"none", "web", "physical", "auto"}:
+        if requested not in {"none", "web", "auto"}:
             self.get_logger().warning(f"Ignoring invalid control source {requested!r}")
             return
         if requested != self.source:

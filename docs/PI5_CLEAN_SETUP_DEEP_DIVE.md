@@ -13,7 +13,7 @@ Phone / laptop
        v                                  |
 Raspberry Pi 5 / Ubuntu 24.04 / ROS 2 Jazzy
   rosbridge -> /cmd_vel/web ---\
-  physical joystick -> /cmd_vel/physical -> controller_mux -> /cmd_vel -> Ranger bridge
+                                        controller_mux -> /cmd_vel -> Ranger bridge
   autonomy_manager -> /cmd_vel/auto ---/                         |
   MediaMTX --RTSP pull on demand--> AMB82 Mini                    RFCOMM ch 1
   Ranger bridge --sensor queries / LED packets------------------> Me Auriga
@@ -176,11 +176,11 @@ configuration can be overridden using `MTX_...` environment variables. [MediaMTX
 
 ## 5. Configure the app and RTSP URL
 
-Install ROS runtime/build tools and the optional ADC driver:
+Install ROS runtime/build tools:
 
 ```bash
 sudo apt update
-sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions python3-spidev rsync
+sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions rsync
 mkdir -p "$HOME/mbot_ws/src" "$HOME/.config/systemd/user"
 cat > "$HOME/.config/mbot-ranger-teleop.env" <<'EOF'
 MBOT_ADDRESS=00:1B:10:60:0C:8D
@@ -191,8 +191,7 @@ sudo loginctl enable-linger "$USER"
 ```
 
 Replace the sample MAC and IP with your paired Ranger address and AMB82 address. `apt
-update` refreshes indexes; `apt install` installs ROS rosbridge, BlueZ, colcon, the Python
-SPI driver for the optional physical joystick ADC, and rsync for deployments. `mkdir -p`
+update` refreshes indexes; `apt install` installs ROS rosbridge, BlueZ, colcon, and rsync for deployments. `mkdir -p`
 creates workspace/config directories. The quoted here-document writes the local addresses.
 `chmod 600` restricts the file to its owner. `enable-linger` keeps the user's systemd
 manager available when logged out; the teleop service itself remains on-demand.
@@ -233,8 +232,8 @@ systemctl --user status mbot-ranger-teleop.service --no-pager
 journalctl --user -u mbot-ranger-teleop.service -f
 ```
 
-`start` launches ROS, MediaMTX, the robot bridge, sensor poller, autonomy manager, optional
-joystick reader, and static dashboard. `stop` closes them. The unit is disabled at boot so
+`start` launches ROS, MediaMTX, the robot bridge, sensor poller, autonomy manager,
+and static dashboard. `stop` closes them. The unit is disabled at boot so
 it stays off after reboot until explicitly started or deployed.
 
 ## 8. Camera toggle and browser playback
@@ -280,28 +279,7 @@ During path replay, LED progress is an estimate from commanded distance (there i
 odometry); each LED represents one twelfth of the estimated route. Each newly detected
 obstacle triggers one brief amber ring blink.
 
-## 10. Physical joystick: analog needs an ADC
-
-Pi 5 GPIO is digital 3.3 V, not analog, and is not 5 V tolerant. [Raspberry Pi GPIO voltage limits](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
-Use an MCP3008 SPI ADC for Vrx/Vry. Connect joystick power to 3.3 V only if its module
-supports it; if it must be powered at 5 V, level-shift both analog axes and the switch
-before the ADC. Do not connect the joystick's +5 V signal directly to Pi GPIO or MCP3008.
-
-| Signal | MCP3008 / Pi connection |
-| --- | --- |
-| Joystick GND | Pi ground and MCP3008 AGND/DGND |
-| Joystick VCC | Pi 3V3 only if supported by the joystick module |
-| Vrx / Vry | MCP3008 CH0 / CH1 |
-| SW | CH2; active-low deadman; 3.3 V pull-up |
-| MCP3008 VDD / VREF | Pi 3V3 |
-| CLK / DOUT / DIN / CS | GPIO11/SCLK pin 23; GPIO9/MISO pin 21; GPIO10/MOSI pin 19; GPIO8/CE0 pin 24 |
-
-Enable SPI with `dtparam=spi=on` in `/boot/firmware/config.txt` and reboot. The joystick
-node publishes `/cmd_vel/physical`; select Pi joystick in the dashboard. Hold SW to drive;
-releasing it immediately publishes zero. `/cmd_vel/web`, `/cmd_vel/physical`, and
-`/cmd_vel/auto` are arbitrated through one mux before the bridge.
-
-## 11. Protocol path and future modes
+## 10. Protocol path and future modes
 
 Browser controls travel as a rosbridge JSON WebSocket publish on `/cmd_vel/web`; ROS 2
 delivers `geometry_msgs/Twist` to the controller mux; the selected Twist is mixed and

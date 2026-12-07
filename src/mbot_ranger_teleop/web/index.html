@@ -180,7 +180,6 @@
       <div class="top-status">
         <span class="status-pill" id="p-ros"><i class="dot"></i>Web link</span>
         <span class="status-pill" id="p-bot"><i class="dot"></i>Robot link</span>
-        <span class="status-pill" id="p-physical"><i class="dot"></i>Pi joystick</span>
       </div>
     </header>
 
@@ -189,8 +188,7 @@
         <article class="card controller-card">
           <div class="card-head"><div><div class="kicker">Manual operation</div><h2>Drive controller</h2><p class="sub">Keep the vehicle on a stand during first tests.</p></div><span class="badge live" id="source-badge">SCREEN STICK</span></div>
           <div class="segmented" role="group" aria-label="Controller source">
-            <button class="active" id="source-screen">Screen joystick</button>
-            <button id="source-pi" disabled>Pi joystick</button>
+            <button class="active" id="source-screen">Enable screen joystick</button>
           </div>
           <div class="joy-zone" id="joy-zone">
             <div class="joy-crosshair"></div><span class="joy-label forward">Forward</span><span class="joy-label reverse">Reverse</span><span class="joy-label left">Left</span><span class="joy-label right">Right</span>
@@ -280,13 +278,15 @@
   const lineStateTopic = new ROSLIB.Topic({ ros, name: "/mbot/line_follower/state", messageType: "std_msgs/UInt8" });
   const ultrasonicTopic = new ROSLIB.Topic({ ros, name: "/mbot/ultrasonic/distance_cm", messageType: "std_msgs/Float32" });
   const telemetry = new ROSLIB.Topic({ ros, name: "/mbot/telemetry", messageType: "std_msgs/String" });
-  const state = { connected:false, robot:false, physical:false, camera:false, source:"web", autonomyMode:"none", autonomyStatus:"Stopped", lineState:null, lineAt:0, distanceCm:null, distanceAt:0, led:0, view:"control", stick:{x:0,y:0}, keys:new Set(), zeroTicks:0, capture:null, replay:null, telemetry:[] };
+  const state = { connected:false, robot:false, camera:false, source:"web", autonomyMode:"none", autonomyStatus:"Stopped", lineState:null, lineAt:0, distanceCm:null, distanceAt:0, led:0, view:"control", stick:{x:0,y:0}, keys:new Set(), zeroTicks:0, capture:null, replay:null, telemetry:[] };
 
   function toast(message) { const el=$("toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),2800); }
   function pill(id,on) { $(id).classList.toggle("on",!!on); }
   function publishMode(mode) { state.autonomyMode=mode; if(state.connected)autonomyMode.publish(new ROSLIB.Message({data:mode})); }
   function selectView(name) {
     state.view=name;
+    if (name !== "control" && state.camera) toggleCamera(false);
+    if (name === "analytics") renderTelemetry();
     if(state.autonomyMode!=="none"&&state.autonomyMode!==name)stopAutonomy();
     else if(state.autonomyMode==="none"&&!["control","replay"].includes(name))emergencyStop();
     document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===`view-${name}`));
@@ -304,8 +304,7 @@
     state.source=source;
     if(state.connected) controlSource.publish(new ROSLIB.Message({data:source}));
     $("source-screen").classList.toggle("active",source==="web");
-    $("source-pi").classList.toggle("active",source==="physical");
-    $("source-badge").textContent=source==="physical"?"PI JOYSTICK":source==="web"?"SCREEN STICK":source==="auto"?"AUTONOMY":"NO INPUT";
+    $("source-badge").textContent=source==="web"?"SCREEN STICK":source==="auto"?"AUTONOMY":"NO INPUT";
     ["pad","replay-pad"].forEach(id=>{$(id).style.pointerEvents=source==="web"?"auto":"none";$(id).style.opacity=source==="web"?"1":".35"});
     if(source!=="web") { state.stick={x:0,y:0}; state.keys.clear(); }
     return true;
@@ -368,10 +367,22 @@
   function stopReplay(){if(state.replay){clearInterval(state.replay.timer);state.replay=null}state.stick={x:0,y:0};state.keys.clear();sendTwist(0,0,false);setSource("none");updateCaptureView()}
   function replayCapture(){const samples=state.capture?.samples;if(!samples?.length||!state.connected)return;state.replay={timer:null};setSource("web",true);state.stick={x:0,y:0};state.keys.clear();setLedProgress(0);let i=0;const start=performance.now(),totalDistance=samples[samples.length-1].distance||0,duration=samples[samples.length-1].t||1;state.replay.timer=setInterval(()=>{const elapsed=performance.now()-start;while(i<samples.length&&samples[i].t<=elapsed){const sample=samples[i];sendTwist(sample.lin,sample.ang,false);const fraction=totalDistance>0?sample.distance/totalDistance:sample.t/duration;setLedProgress(Math.floor(Math.min(1,fraction)*12));i++}if(i>=samples.length){setLedProgress(12);stopReplay();toast("Replay complete")}},10);updateCaptureView();toast("Replay started")}
   $("capture-start").addEventListener("click",startCapture);$("capture-stop").addEventListener("click",stopCapture);$("capture-clear").addEventListener("click",clearCapture);$("capture-replay").addEventListener("click",replayCapture);$("replay-abort").addEventListener("click",()=>{stopReplay();toast("Replay stopped")});
-  function toggleCamera(enabled){state.camera=enabled;$("camera-toggle").checked=enabled;$("camera-view").src=enabled?`http://${location.hostname}:8889/amb82`:"about:blank";$("camera-hls").hidden=!enabled;$("camera-hls").href=`http://${location.hostname}:8888/amb82`;$("camera-state").textContent=enabled?"Connecting to AMB82 RTSP via MediaMTX...":"Stream hidden; upstream pull stops when no viewers remain";$("camera-health").textContent=enabled?"WebRTC preview requested":"Camera preview hidden";$("camera-dot").style.background=enabled?"#829b36":"#c7c9c2"}
+  // Only the video reader changes host; rosbridge stays on the Pi.
+  const laptopRelay = new URLSearchParams(location.search).get("camera") === "laptop";
+  const cameraHost = laptopRelay ? "127.0.0.1" : location.hostname;
+  function toggleCamera(enabled) {
+    state.camera = enabled;
+    $("camera-toggle").checked = enabled;
+    $("camera-view").src = enabled ? `http://${cameraHost}:8889/amb82` : "about:blank";
+    $("camera-hls").hidden = !enabled;
+    $("camera-hls").href = `http://${cameraHost}:8888/amb82`;
+    $("camera-state").textContent = enabled
+      ? `Connecting through the ${laptopRelay ? "laptop" : "Pi"} relay...` : "Stream is off.";
+    $("camera-health").textContent = enabled ? "WebRTC preview requested" : "Camera preview hidden";
+    $("camera-dot").style.background = enabled ? "#829b36" : "#c7c9c2";
+  }
   $("camera-toggle").addEventListener("change",e=>toggleCamera(e.target.checked));
   $("source-screen").addEventListener("click",()=>{setSource("web");zeroControl()});
-  $("source-pi").addEventListener("click",()=>{if(!state.physical){toast("Pi joystick is not reporting connected yet");return}setSource("physical");zeroControl()});
 
   function lineDescription(value){return ["Both probes on black","Left probe black; correcting left","Right probe black; correcting right","Both probes white; line lost"][value]||"Unknown sensor state"}
   function refreshSensorUI(){
@@ -408,12 +419,29 @@
   ros.on("close",()=>{state.connected=false;state.robot=false;pill("p-ros",false);pill("p-bot",false);if(wsUrl)setTimeout(()=>ros.connect(wsUrl),2000)});
   ros.on("error",()=>{});
   new ROSLIB.Topic({ros,name:"/mbot/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.robot=m.data;pill("p-bot",m.data)});
-  new ROSLIB.Topic({ros,name:"/mbot/physical_joystick/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.physical=m.data;pill("p-physical",m.data);$("source-pi").disabled=!m.data;if(!m.data&&state.source==="physical")emergencyStop()});
   lineStateTopic.subscribe(m=>{state.lineState=m.data;state.lineAt=Date.now();refreshSensorUI()});
   ultrasonicTopic.subscribe(m=>{state.distanceCm=Number(m.data);state.distanceAt=Date.now();refreshSensorUI()});
   autonomyStatus.subscribe(m=>{state.autonomyStatus=m.data;if(/disarmed|operator link lost/.test(m.data)){state.autonomyMode="none";setSource("none");toast(m.data)}if(state.view==="line")$("line-status").textContent=m.data;if(state.view==="avoid")$("avoid-status").textContent=m.data;refreshSensorUI()});
   ledProgress.subscribe(m=>{state.led=m.data;$("led-progress-label").textContent=`Onboard ring: ${state.led}/12 path segments`;$("led-dot").style.background=state.led?"#83ae22":"#c7c9c2"});
-  telemetry.subscribe(message=>{try{const values=JSON.parse(message.data);(Array.isArray(values)?values:[values]).forEach(x=>{if(x&&x.name!==undefined&&x.value!==undefined)state.telemetry.push({...x,t:x.timestamp||Date.now()})});if(state.telemetry.length>1000)state.telemetry.splice(0,state.telemetry.length-1000);$("telemetry-state").textContent=state.telemetry.length?`${state.telemetry.length} samples`:"Waiting for sensor data";renderTelemetry()}catch(_){}});
+  let telemetryDirty = false;
+  telemetry.subscribe(message => {
+    try {
+      const payload = JSON.parse(message.data);
+      for (const sample of Array.isArray(payload) ? payload : [payload]) {
+        if (sample && sample.name !== undefined && sample.value !== undefined) {
+          state.telemetry.push({...sample, t: sample.timestamp || Date.now()});
+          telemetryDirty = true;
+        }
+      }
+      if (state.telemetry.length > 1000) state.telemetry.splice(0, state.telemetry.length - 1000);
+    } catch (_) { /* Ignore malformed sensor records. */ }
+  });
+  setInterval(() => {
+    if (!telemetryDirty || state.view !== "analytics" || document.hidden) return;
+    telemetryDirty = false;
+    $("telemetry-state").textContent = `${state.telemetry.length} samples`;
+    renderTelemetry();
+  }, 500);
   updateCaptureView();if(wsUrl)ros.connect(wsUrl);else toast("Open this dashboard from the Raspberry Pi web address to connect to ROS.");
 })();
 </script>

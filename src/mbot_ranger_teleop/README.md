@@ -53,7 +53,7 @@ The camera is an external AMB82 Mini. MediaMTX pulls its RTSP stream only while 
 viewer is open, then serves WebRTC to the dashboard with an HLS fallback. The Raspberry Pi
 camera pipeline is not part of this version.
 
-The Pi runtime needs ROS 2 Jazzy, `rosbridge_server`, BlueZ, colcon, `python3-spidev`,
+The Pi runtime needs ROS 2 Jazzy, `rosbridge_server`, BlueZ, colcon,
 rsync, and the standalone MediaMTX binary. The clean setup and deployment guide below
 covers removal of the old Pi camera stack and installation of the AMB82 RTSP proxy.
 
@@ -91,8 +91,7 @@ as the example, so replace it with yours.
    - both sides backwards: `invert_left:=true invert_right:=true`
    - only one side backwards: invert just that side
    - left and right swapped: `swap_sides:=true`
-   - screen and physical joystick left/right directions are mapped consistently in the
-     joystick input. The bridge's motor-wiring correction `invert_angular` defaults to
+   - the bridge's motor-wiring correction `invert_angular` defaults to
      `false`; use `invert_angular:=true` only if a test shows all yaw commands reversed.
 4. **Check ROS alone, no browser:**
    ```bash
@@ -113,15 +112,44 @@ or closes a MediaMTX browser reader; MediaMTX pulls the RTSP source on demand.
 
 ## Parameters
 
+### Lower-latency video on a Windows laptop hotspot
+
+When the laptop is both hotspot and viewer, the default Pi relay sends video across
+Wi-Fi to the Pi and back to the laptop. To bypass those hops, keep ROS and the
+dashboard on the Pi but run the on-demand camera relay on Windows:
+
+1. Download and extract the [MediaMTX Windows standalone binary](https://mediamtx.org/docs/kickoff/install).
+   From PowerShell in the project root run the helper below, substituting the actual
+   camera RTSP URL (including any path) and the extracted executable location:
+
+   ```powershell
+   .\deploy\start-laptop-camera.ps1 -CameraUrl 'rtsp://AMB82_IP:554' -MediaMtx 'C:\Tools\mediamtx\mediamtx.exe'
+   ```
+
+2. After deploying this dashboard, open `http://PI_IP:8080/?camera=laptop` **on that laptop**.
+   Switch the camera on. The video reader uses the laptop's loopback address while robot
+   commands still go to the Pi. Close any old Pi video tabs. Keep this PowerShell window
+   open; Ctrl+C stops the laptop relay. The normal dashboard URL still uses the Pi relay
+   for phones or when the laptop relay isn't running. Use WebRTC for driving, not HLS.
+3. If there is no picture, try `http://127.0.0.1:8889/amb82` directly on Windows.
+   If that works but embedding fails, check the browser's local-network access permission.
+   If that too is delayed, close it and compare one direct RTSP viewer at a time:
+   `ffplay -rtsp_transport tcp -fflags nobuffer -flags low_delay -framedrop rtsp://AMB82_IP:554`.
+   Compare steady-state delay by pointing the camera at a stopwatch. If direct RTSP is
+   already delayed, try a lower bitrate on the camera itself before changing the Pi.
+
+To investigate remaining
+Pi sluggishness, compare `top -b -n 1 -o %CPU | head -20`, `free -h`, and
+`vcgencmd get_throttled` with the preview off and then on.
+
+### Launch settings
+
 Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `transport` | rfcomm | `rfcomm` (classic, works) or `ble` |
 | `camera_rtsp_url` | `AMB82_RTSP_URL` | AMB82 Mini RTSP source, e.g. `rtsp://192.168.1.60:554` |
-| `joystick_center_x`, `joystick_center_y` | 512, 512 | MCP3008 neutral ADC readings |
-| `joystick_deadzone` | 0.10 | Ignore this fraction around stick center |
-| `joystick_invert_x`, `joystick_invert_y` | false | Reverse a physical joystick axis if mounted differently |
 | `line_port`, `ultrasonic_port` | 9, 10 | Me line follower and ultrasonic RJ25 ports |
 | `sensor_poll_rate` | 10 | Total alternating sensor requests per second |
 | `led_offset` | 0 | Rotate the 0..11 ring index if physical orientation differs |
@@ -139,10 +167,7 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 
 ## Dashboard modes and current hardware status
 
-- **Controller** is live: the screen joystick/gamepad and physical Pi joystick are
-  exclusive sources, and STOP deselects all sources. The Pi joystick requires an MCP3008
-  ADC; the Pi itself has no analog inputs. Wiring and safe voltage notes are in the
-  [clean setup guide](../../docs/PI5_CLEAN_SETUP_DEEP_DIVE.md#wiring-the-5-wire-joystick-to-the-pi).
+- **Controller** uses the on-screen joystick, keyboard, or browser gamepad. STOP deselects the active source.
 - **Path replay** records the browser's outgoing velocity values and timestamps, locks
   the stick after capture, and replays that time series. It is timed command playback, not
   localization or closed-loop route following.
@@ -159,12 +184,8 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 ## Topics
 
 - `/cmd_vel` (`geometry_msgs/Twist`) is the controller mux output consumed by the Ranger
-  bridge. Browser commands arrive on `/cmd_vel/web`; the optional physical joystick
-  publishes `/cmd_vel/physical`; the active source is selected on `/control/source`
-  (`none`, `web`, or `physical`).
+  bridge. The mux selects browser input (`/cmd_vel/web`), autonomy (`/cmd_vel/auto`), or neither via `/control/source` (`web`, `auto`, or `none`).
 - `/mbot/connected` (`std_msgs/Bool`) out: true while the Bluetooth link is up.
-- `/mbot/physical_joystick/connected` (`std_msgs/Bool`) reports whether MCP3008 SPI reads
-  are working.
 - `/mbot/line_follower/state` (`std_msgs/UInt8`) returns 0..3 from the two IR probes on
   configured port 9; `/mbot/ultrasonic/distance_cm` (`std_msgs/Float32`) reports range from port 10.
 - `/mbot/telemetry` (`std_msgs/String`) emits JSON sensor records for analytics.

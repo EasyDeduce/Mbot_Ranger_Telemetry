@@ -69,6 +69,9 @@ class AutonomyManager(Node):
         self.set_parameters([rclpy.parameter.Parameter("obstacle_distance_cm", value=value)])
 
     def _tick(self):
+        if self.mode == "none":
+            # Mode changes and disarms already publish a stop. Stay quiet while idle.
+            return
         now = time.monotonic()
         timeout = float(self.get_parameter("sensor_timeout").value)
         command = Twist()

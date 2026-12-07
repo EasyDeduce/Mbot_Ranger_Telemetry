@@ -191,14 +191,14 @@ box_label(s, 0.82, 5.15, 1.68, 1.0, "Camera view", "WebRTC :8889\nHLS fallback :
 add_rect(s, 3.02, 1.72, 7.25, 4.82, fill="F7F9FA", line=LINE)
 add_text(s, 3.28, 1.9, 6.7, 0.25, "RASPBERRY PI 5  /  UBUNTU 24.04  /  ROS 2 JAZZY", 9, BLUE, True, margin=0)
 box_label(s, 3.34, 2.35, 1.75, 1.0, "rosbridge", "9090 WebSocket\nJSON to ROS", fill=WHITE)
-box_label(s, 5.48, 2.35, 1.85, 1.0, "Controller mux", "/cmd_vel/web\n/physical -> /cmd_vel", fill=PALE_BLUE)
+box_label(s, 5.48, 2.35, 1.85, 1.0, "Controller mux", "/cmd_vel/web\n/cmd_vel/auto -> /cmd_vel", fill=PALE_BLUE)
 box_label(s, 7.72, 2.35, 2.05, 1.0, "Ranger bridge", "Twist -> motor mix\nRFCOMM channel 1", fill=WHITE)
 add_arrow(s, 5.12, 2.72); add_arrow(s, 7.37, 2.72); add_arrow(s, 10.33, 2.72)
 box_label(s, 3.34, 4.12, 1.75, 1.05, "AMB82 Mini", "RTSP source\nport 554", fill=PALE_GREEN)
 box_label(s, 5.48, 4.12, 1.85, 1.05, "MediaMTX", "RTSP pull on demand\npath: amb82", fill=WHITE)
 box_label(s, 7.72, 4.12, 2.05, 1.05, "Browser outputs", "WebRTC :8889\nHLS :8888", fill=WHITE)
 add_arrow(s, 5.12, 4.5); add_arrow(s, 7.37, 4.5); add_arrow(s, 5.02, 5.68, direction="left")
-add_text(s, 3.34, 5.65, 6.3, 0.5, "Sensors: ports 9 / 10 -> telemetry; MCP3008 -> physical joystick; Auriga 12-pixel LED ring", 9.0, MID, True, PP_ALIGN.CENTER, margin=0)
+add_text(s, 3.34, 5.65, 6.3, 0.5, "Sensors: ports 9 / 10 -> telemetry; Auriga 12-pixel LED ring", 9.0, MID, True, PP_ALIGN.CENTER, margin=0)
 
 add_rect(s, 10.58, 1.72, 2.17, 4.82, fill=PALE_GREY, line=LINE)
 add_text(s, 10.82, 1.9, 1.7, 0.25, "HARDWARE", 9, BLUE, True, margin=0)
@@ -213,7 +213,6 @@ add_bullets(s, 0.9, 2.35, 5.35, 3.8, [
     "Screen joystick, keyboard, and browser gamepad control through the source mux.",
     "On-demand AMB82 WebRTC/HLS camera preview through MediaMTX.",
     "Timed capture and replay of outgoing Twist commands; joystick locks after capture.",
-    "Optional physical joystick support through an MCP3008 ADC and deadman switch.",
     "P9 line following, P10 always-right avoidance, and LED-ring feedback.",
     "Manual-only GitHub Actions deployment to an on-demand Pi runner.",
 ], 11, INK, 12)
@@ -227,7 +226,7 @@ add_text(s, 0.72, 6.68, 12, 0.2, "Path distance and LED coverage are estimates f
 
 # 4 - manual control
 s = base_slide("03 / Feature flow", "Manual control: browser input to motor frame", "One selected source reaches the bridge. A stale or deselected source becomes zero velocity.")
-steps = [(0.65,"01","Input","Stick / keys\n0..100%"),(3.0,"02","WebSocket","rosbridge JSON\nTwist fields"),(5.35,"03","Mux","web / physical\nsource selection"),(7.7,"04","Mixer","linear +/- angular\nscale + clamp"),(10.05,"05","RFCOMM","10-byte frame\nchannel 1")]
+steps = [(0.65,"01","Input","Stick / keys\n0..100%"),(3.0,"02","WebSocket","rosbridge JSON\nTwist fields"),(5.35,"03","Mux","web / auto\nsource selection"),(7.7,"04","Mixer","linear +/- angular\nscale + clamp"),(10.05,"05","RFCOMM","10-byte frame\nchannel 1")]
 for x,n,t,d in steps:
     add_rect(s,x,2.0,1.95,1.25,fill=PALE_GREY if n!="03" else PALE_BLUE,line=LINE)
     add_text(s,x+0.12,2.15,0.4,0.25,n,9,BLUE,True,margin=0)
@@ -293,18 +292,6 @@ box_label(s,6.15,4.05,2.15,.92,"Selected output","/cmd_vel",fill=PALE_GREY)
 box_label(s,9.1,4.05,2.5,.92,"Robot link state","/mbot/connected",fill=PALE_GREY)
 add_text(s,.88,5.35,11.5,.98,"Sensors: /mbot/line_follower/state (UInt8), /mbot/ultrasonic/distance_cm (Float32), /mbot/telemetry (String JSON)\nLED control: /mbot/led/progress (UInt8 0..12), /mbot/led/blink (Bool)\nAutonomy: /autonomy/mode + /autonomy/heartbeat -> /cmd_vel/auto",9.5,INK,margin=0)
 add_text(s,.78,6.48,11.9,.3,"AMB82 video is proxied by MediaMTX, not represented as a ROS image topic.",8.5,BLUE,True,margin=0)
-
-# 8 - hardware joystick
-s = base_slide("07 / Hardware", "The five-wire joystick needs an ADC", "Pi 5 GPIO is digital-only and 3.3 V. The analog X/Y wipers must never be wired directly to GPIO.")
-box_label(s,.65,2.0,2.35,1.45,"Joystick","GND  VCC\nVRx  VRy  SW",fill=PALE_GREY)
-box_label(s,3.65,2.0,2.55,1.45,"MCP3008 ADC","10-bit SPI\nCH0 / CH1 / CH2",fill=PALE_BLUE)
-box_label(s,6.9,2.0,2.55,1.45,"Pi SPI0","SCLK / MISO\nMOSI / CE0",fill=PALE_GREY)
-box_label(s,10.15,2.0,2.45,1.45,"ROS joystick node","50 Hz Twist\nSW = deadman",fill=PALE_GREEN)
-add_arrow(s,3.05,2.63);add_arrow(s,6.35,2.63);add_arrow(s,9.6,2.63)
-add_text(s,.8,3.85,5.7,1.8,"MCP3008 -> Pi physical pins\nVDD/VREF -> 3V3 (pin 1)\nAGND/DGND -> GND (pin 6)\nCLK -> GPIO11 / pin 23\nDOUT -> GPIO9 / pin 21\nDIN -> GPIO10 / pin 19\nCS -> GPIO8 / CE0 / pin 24",9.5,INK,margin=0)
-add_text(s,6.9,3.85,5.5,1.8,"Joystick signal mapping\nGND -> common ground\nVrx -> MCP3008 CH0\nVry -> MCP3008 CH1\nSW -> CH2; active-low deadman\nVCC -> 3V3 only if module supports it\nIf it must run at 5V: level-shift outputs",9.5,INK,margin=0)
-add_rect(s,.75,6.0,11.8,.55,fill=PALE_AMBER,line=PALE_AMBER)
-add_text(s,.95,6.14,11.4,.24,"Do not feed 5V into Pi GPIO or MCP3008 inputs. Add MCP3008; direct connection of the five wires is not supported.",9,AMBER,True,PP_ALIGN.CENTER,margin=0)
 
 # 9 - analytics / sensor readiness
 s = base_slide("08 / Telemetry", "Real sensor values, honest health status", "IR/ultrasonic are read from the Auriga protocol; unavailable health sensors remain clearly marked.")
@@ -399,7 +386,6 @@ s = base_slide("Appendix / References", "Implementation references", "Source-ali
 refs=[
     "Project source: launch, bridge_node.py, protocol.py, sensor parser, autonomy_manager.py, controller_mux.py, MediaMTX config.",
     "Project docs: docs/PI5_CLEAN_SETUP_DEEP_DIVE.md and src/mbot_ranger_teleop/README.md.",
-    "Raspberry Pi GPIO voltage guidance: https://www.raspberrypi.com/documentation/computers/raspberry-pi.html",
     "Makeblock sensor references: support.makeblock.com Me Line Follower and Me Ultrasonic guides.",
     "AMB82 RTSP example: Ameba Arduino documentation; default RTSP port 554.",
     "MediaMTX WebRTC/HLS browser reader and RTSP source-on-demand documentation: mediamtx.org/docs.",

@@ -26,7 +26,6 @@ setup(
             "bridge = mbot_ranger_teleop.bridge_node:main",
             "controller_mux = mbot_ranger_teleop.controller_mux:main",
             "autonomy_manager = mbot_ranger_teleop.autonomy_manager:main",
-            "physical_joystick = mbot_ranger_teleop.physical_joystick:main",
             "mbot_scan = mbot_ranger_teleop.scan:main",
             "mbot_test = mbot_ranger_teleop.motor_test:main",
         ],

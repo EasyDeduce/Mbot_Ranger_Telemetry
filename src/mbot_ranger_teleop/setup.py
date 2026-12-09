@@ -19,7 +19,7 @@ setup(
     zip_safe=True,
     maintainer="You",
     maintainer_email="you@example.com",
-    description="Browser teleoperation and sensor autonomy for a Makeblock mBot Ranger with AMB82 video.",
+    description="Browser teleoperation and sensor autonomy for a Makeblock mBot Ranger with onboard Raspberry Pi camera video.",
     license="MIT",
     entry_points={
         "console_scripts": [

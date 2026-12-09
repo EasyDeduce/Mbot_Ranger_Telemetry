@@ -1,11 +1,11 @@
-"""Start teleop, sensor/autonomy nodes, the dashboard, and AMB82 RTSP proxy."""
+"""Start teleop, sensor/autonomy nodes, the dashboard, and the Pi camera server."""
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -16,14 +16,13 @@ def generate_launch_description():
         get_package_share_directory("mbot_ranger_teleop"), "config", "mediamtx.yml"
     )
 
+    mediamtx = os.path.expanduser("~/mediamtx/mediamtx")
+    if not (os.path.isfile(mediamtx) and os.access(mediamtx, os.X_OK)):
+        mediamtx = "mediamtx"
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("web_port", default_value="8080"),
-            DeclareLaunchArgument(
-                "camera_rtsp_url",
-                default_value=EnvironmentVariable("AMB82_RTSP_URL", default_value="rtsp://127.0.0.1:554"),
-                description="AMB82 Mini RTSP source URL",
-            ),
             DeclareLaunchArgument("line_port", default_value="9", description="Me line follower on a blue-tag Auriga port; Ranger factory default is 9"),
             DeclareLaunchArgument("ultrasonic_port", default_value="10"),
             DeclareLaunchArgument("sensor_poll_rate", default_value="10.0"),
@@ -76,11 +75,8 @@ def generate_launch_description():
                 output="screen",
             ),
             ExecuteProcess(
-                cmd=["mediamtx", mediamtx_config],
+                cmd=[mediamtx, mediamtx_config],
                 output="screen",
-                additional_env={
-                    "MTX_PATHS_AMB82_SOURCE": LaunchConfiguration("camera_rtsp_url"),
-                },
             ),
             ExecuteProcess(
                 cmd=["python3", "-m", "http.server", LaunchConfiguration("web_port"), "--directory", web_dir],

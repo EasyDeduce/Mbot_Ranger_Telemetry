@@ -202,8 +202,8 @@
 
         <div class="grid">
           <article class="card">
-            <div class="card-head"><div><div class="kicker">AMB82 Mini / RTSP</div><h2>Onboard camera</h2><p class="sub" id="camera-state">Stream is off until you enable it.</p></div><label class="toggle" title="Show or hide the AMB82 camera stream"><input id="camera-toggle" type="checkbox"><span class="toggle-track"></span></label></div>
-            <div class="camera-frame"><iframe id="camera-view" title="AMB82 Mini live camera" allow="autoplay; fullscreen; picture-in-picture" loading="lazy" src="about:blank"></iframe><div class="camera-overlay"><span class="camera-badge">AMB82 / WEBRTC</span></div></div>
+            <div class="card-head"><div><div class="kicker">Raspberry Pi / CSI</div><h2>Onboard camera</h2><p class="sub" id="camera-state">Stream is off until you enable it.</p></div><label class="toggle" title="Show or hide the Pi camera stream"><input id="camera-toggle" aria-label="Show onboard Pi camera" type="checkbox"><span class="toggle-track"></span></label></div>
+            <div class="camera-frame"><iframe id="camera-view" title="Raspberry Pi live camera" allow="autoplay; fullscreen; picture-in-picture" loading="lazy" src="about:blank"></iframe><div class="camera-overlay"><span class="camera-badge">PI CAMERA / WEBRTC</span></div></div>
             <div class="status-line" style="margin-top:11px"><i class="dot" id="camera-dot"></i><span id="camera-health">Camera preview hidden</span><a id="camera-hls" class="sub" href="#" target="_blank" rel="noopener" hidden>Open HLS fallback</a></div>
           </article>
           <article class="card">
@@ -254,7 +254,7 @@
       </div>
     </section>
 
-     <section class="view" id="view-vslam"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Visual SLAM</h2><p class="sub" style="max-width:430px;margin:8px auto 0">Reserved for the onboard ESP32-CAM. Camera calibration, image transport, pose estimation, and map persistence are not connected yet.</p></div></div></article></section>
+     <section class="view" id="view-vslam"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Visual SLAM</h2><p class="sub" style="max-width:430px;margin:8px auto 0">Planned for the onboard Pi camera. This mode will use calibrated images to estimate the robot's position and build a map.</p></div></div></article></section>
      <section class="view" id="view-learning"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3zM19 16v5m-2.5-2.5h5"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Guided reinforcement learning</h2><p class="sub" style="max-width:430px;margin:8px auto 0">A future mode for recording a human demonstration, training a policy, and replaying it with safety limits. Current path replay is timed command playback, not learned behavior.</p></div></div></article></section>
   </main>
 </div>
@@ -367,17 +367,14 @@
   function stopReplay(){if(state.replay){clearInterval(state.replay.timer);state.replay=null}state.stick={x:0,y:0};state.keys.clear();sendTwist(0,0,false);setSource("none");updateCaptureView()}
   function replayCapture(){const samples=state.capture?.samples;if(!samples?.length||!state.connected)return;state.replay={timer:null};setSource("web",true);state.stick={x:0,y:0};state.keys.clear();setLedProgress(0);let i=0;const start=performance.now(),totalDistance=samples[samples.length-1].distance||0,duration=samples[samples.length-1].t||1;state.replay.timer=setInterval(()=>{const elapsed=performance.now()-start;while(i<samples.length&&samples[i].t<=elapsed){const sample=samples[i];sendTwist(sample.lin,sample.ang,false);const fraction=totalDistance>0?sample.distance/totalDistance:sample.t/duration;setLedProgress(Math.floor(Math.min(1,fraction)*12));i++}if(i>=samples.length){setLedProgress(12);stopReplay();toast("Replay complete")}},10);updateCaptureView();toast("Replay started")}
   $("capture-start").addEventListener("click",startCapture);$("capture-stop").addEventListener("click",stopCapture);$("capture-clear").addEventListener("click",clearCapture);$("capture-replay").addEventListener("click",replayCapture);$("replay-abort").addEventListener("click",()=>{stopReplay();toast("Replay stopped")});
-  // Only the video reader changes host; rosbridge stays on the Pi.
-  const laptopRelay = new URLSearchParams(location.search).get("camera") === "laptop";
-  const cameraHost = laptopRelay ? "127.0.0.1" : location.hostname;
   function toggleCamera(enabled) {
     state.camera = enabled;
     $("camera-toggle").checked = enabled;
-    $("camera-view").src = enabled ? `http://${cameraHost}:8889/amb82` : "about:blank";
+    $("camera-view").src = enabled ? `http://${location.hostname}:8889/cam/` : "about:blank";
     $("camera-hls").hidden = !enabled;
-    $("camera-hls").href = `http://${cameraHost}:8888/amb82`;
+    $("camera-hls").href = `http://${location.hostname}:8888/cam/`;
     $("camera-state").textContent = enabled
-      ? `Connecting through the ${laptopRelay ? "laptop" : "Pi"} relay...` : "Stream is off.";
+      ? "Opening the onboard Pi camera..." : "Stream is off.";
     $("camera-health").textContent = enabled ? "WebRTC preview requested" : "Camera preview hidden";
     $("camera-dot").style.background = enabled ? "#829b36" : "#c7c9c2";
   }

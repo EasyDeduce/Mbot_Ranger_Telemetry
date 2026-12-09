@@ -3,7 +3,7 @@
 <package format="3">
   <name>mbot_ranger_teleop</name>
   <version>0.1.0</version>
-  <description>Browser teleoperation and sensor autonomy for a Makeblock mBot Ranger over Bluetooth RFCOMM with AMB82 video.</description>
+  <description>Browser teleoperation and sensor autonomy for a Makeblock mBot Ranger over Bluetooth RFCOMM with onboard Raspberry Pi camera video.</description>
   <maintainer email="you@example.com">You</maintainer>
   <license>MIT</license>
 
@@ -14,6 +14,7 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ffmpeg</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

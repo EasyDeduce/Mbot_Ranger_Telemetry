@@ -1,32 +1,31 @@
-# mBot Ranger: clean AMB82 setup and protocol guide
+# mBot Ranger setup with the onboard Pi camera
 
-This guide matches the current source. The Pi CSI camera / `rpicam-vid` path has been
-removed. The AMB82 Mini supplies RTSP on port 554; MediaMTX proxies it to browser
-WebRTC/HLS only while the dashboard has a viewer.
+The Pi runs the camera publisher and serves the dashboard. A laptop or phone on the
+same Wi-Fi can view the camera and control the Ranger.
 
 ```text
 Phone / laptop
   HTTP :8080  dashboard
   WebSocket :9090  rosbridge JSON control
-  WebRTC :8889  AMB82 camera preview (HLS fallback :8888)
+  WebRTC :8889  Pi camera preview (HLS fallback :8888)
        |                                  ^
        v                                  |
 Raspberry Pi 5 / Ubuntu 24.04 / ROS 2 Jazzy
   rosbridge -> /cmd_vel/web ---\
                                         controller_mux -> /cmd_vel -> Ranger bridge
   autonomy_manager -> /cmd_vel/auto ---/                         |
-  MediaMTX --RTSP pull on demand--> AMB82 Mini                    RFCOMM ch 1
+  CSI -> rpicam-vid -> FFmpeg -> MediaMTX -> browser             RFCOMM ch 1
   Ranger bridge --sensor queries / LED packets------------------> Me Auriga
 ```
 
-## 1. Commit the project before cleaning the Pi
+## 1. Commit the project before deployment
 
 From the project root on the development computer, review and push the changes:
 
 ```bash
 git status --short
 git add .github/workflows/deploy.yml deploy src/mbot_ranger_teleop docs
-git commit -m "Integrate Ranger sensors and AMB82 RTSP camera"
+git commit -m "Use the onboard Pi camera for teleop"
 git push origin main
 ```
 
@@ -35,169 +34,80 @@ app, and docs. `git commit -m` records them locally. `git push origin main` send
 commit to GitHub; this workflow has a manual trigger, so that push does not deploy by
 itself. Check the staged files first if you have unrelated work.
 
-## 2. Remove the old deployment and Raspberry Pi camera stack
+## 2. Switch an existing Pi to the onboard camera
 
-The cleanup is intentionally targeted. It removes the previous teleop unit, old runner,
-old camera build workspace, and old rpicam PPA/packages. It does not remove your home
-directory or the project checkout. Back up any unpushed files first.
+Keep the working camera packages, your Bluetooth settings, and the registered runner.
+Stop your manual `rpicam-vid | ffmpeg` pipeline and standalone `./mediamtx` with Ctrl+C
+in their respective terminals before the first deployment. Close any desktop video relay.
+The next deploy restarts the teleop service with the project's MediaMTX configuration.
 
-### Stop/remove the teleop unit
+## 3. Check the camera tools
 
-Run as `srao`:
-
-```bash
-systemctl --user disable --now mbot-ranger-teleop.service
-rm -f "$HOME/.config/systemd/user/mbot-ranger-teleop.service"
-rm -f "$HOME/.config/mbot-ranger-teleop.env"
-systemctl --user daemon-reload
-systemctl --user reset-failed
-```
-
-`systemctl --user` manages this account's unit. `disable` removes its boot link and
-`--now` stops it immediately. `rm -f` removes only the named unit/environment files.
-`daemon-reload` makes systemd reload unit definitions; `reset-failed` clears old failure
-state. If the unit is already absent, continue.
-
-### Unregister/remove the old GitHub Actions runner
-
-In **Repository Settings -> Actions -> Runners**, choose the old Pi runner and use
-GitHub's remove instructions to get a temporary removal token. Do not share that token.
-From the runner install folder (typically `~/actions-runner`):
+Run these commands as the Pi account that runs teleop.
 
 ```bash
-cd "$HOME/actions-runner"
-sudo ./svc.sh stop
-sudo ./svc.sh uninstall
-./config.sh remove --token YOUR_TEMPORARY_REMOVE_TOKEN
+command -v rpicam-vid ffmpeg
+rpicam-vid --list-cameras
+ffmpeg -hide_banner -encoders | grep libx264
 ```
 
-After GitHub no longer lists the runner, confirm the path before deleting its dedicated
-folder:
+The first command prints the executable paths. The second should list your CSI sensor.
+The last checks that FFmpeg includes the software H.264 encoder used by this pipeline.
+
+## 4. Use your existing MediaMTX binary
 
 ```bash
-pwd
+~/mediamtx/mediamtx --version
 ```
 
-It must print `/home/srao/actions-runner`. Then:
+Launch prefers this executable and falls back to `mediamtx` on PATH. On a fresh Pi, extract
+the Linux ARM64 MediaMTX v1.22.1 standalone release to `~/mediamtx/`. The teleop launch
+passes its installed `config/mediamtx.yml` explicitly. [MediaMTX installation](https://mediamtx.org/docs/kickoff/install)
+
+The first request for `cam` starts this pipeline on the Pi:
 
 ```bash
-cd "$HOME"
-rm -rf -- "$HOME/actions-runner"
+rpicam-vid -n -t 0 --width 1280 --height 720 --framerate 25 --codec yuv420 -o - | \
+  ffmpeg -nostdin -hide_banner -nostats -f rawvideo -pixel_format yuv420p \
+    -video_size 1280x720 -framerate 25 -i pipe:0 \
+    -c:v libx264 -preset ultrafast -tune zerolatency -g 25 \
+    -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/cam
 ```
 
-`rm -rf` recursively deletes that exact runner installation. Do not change its target to
-`$HOME`, `/`, or an unverified path. The new runner will be foreground/on-demand, not a
-background service.
+- `-n` disables the local preview. `-t 0` keeps capturing until the pipeline stops.
+  Width, height and framerate set the capture dimensions and cadence.
+- `--codec yuv420 -o -` sends raw YUV420 frames to standard output. The pipe passes
+  those bytes to FFmpeg on the Pi. Only encoded video crosses Wi-Fi.
+- Raw frames carry no header. `-f rawvideo`, `-pixel_format yuv420p`,
+  `-video_size 1280x720` and `-framerate 25` tell FFmpeg how to interpret
+  `-i pipe:0`, its standard input.
+- `-nostdin` disables interactive keyboard commands. `-hide_banner -nostats`
+  suppress the startup banner and periodic progress lines in the service journal.
+- `-c:v libx264` encodes H.264 in software. `-preset ultrafast` limits encoding work,
+  `-tune zerolatency` reduces encoder buffering, and `-g 25` caps the keyframe interval
+  at 25 frames (one second at this frame rate).
+- `-f rtsp -rtsp_transport tcp` publishes to MediaMTX over TCP on the Pi's loopback
+  interface. The browser connects to the Pi's LAN address to read WebRTC or HLS.
 
-### Remove the old rpicam path
-
-First check which old packages are present:
-
-```bash
-dpkg -l | grep -E 'rpicam-apps-rpi|libcamera-rpi|libpisp-rpi|ros-jazzy-camera-ros|ros-jazzy-web-video-server'
-```
-
-If listed, remove only those old camera packages:
-
-```bash
-sudo apt remove rpicam-apps-rpi libcamera-rpi libpisp-rpi ros-jazzy-camera-ros ros-jazzy-web-video-server
-sudo add-apt-repository --remove ppa:manajev/pi5-camera
-sudo apt update
-```
-
-If some package names are not installed, omit them from `apt remove`. Removing the PPA
-does not uninstall packages by itself; the `apt remove` command handles the installed
-camera packages. The AMB82 stream is external and does not use Pi camera drivers.
-
-### Clear former ROS outputs and camera source checkout
-
-```bash
-rm -rf -- "$HOME/camera_ws"
-rm -rf -- "$HOME/mbot_ws/build" "$HOME/mbot_ws/install" "$HOME/mbot_ws/log"
-rm -rf -- "$HOME/mbot_ws/src/mbot_ranger_teleop"
-mkdir -p "$HOME/mbot_ws/src"
-```
-
-This removes the old `camera_ws`, generated colcon output, and deployed app copy. It does
-not remove `~/mbot_ws/Mbot_Ranger_Telemetry`, the nested source clone; inspect its Git
-status and only remove it after confirming its work is pushed/backed up. The deploy build
-uses `--base-paths src` so the nested clone is not searched.
-
-## 3. Check the AMB82 RTSP endpoint
-
-The AMB82 Mini RTSP example uses port 554; the exact URL can include a stream path or
-credentials depending on the firmware sketch. The AMB82 documentation gives
-`rtsp://<board-ip>:554` as an example URL. [AMB82 RTSP example](https://ameba-doc-arduino-sdk.readthedocs-hosted.com/en/latest/ameba_pro2/amb82-mini/Example_Guides/Multimedia/AutoDayAndNight.html)
-
-From the laptop, verify the RTSP stream with the URL you already use:
-
-```powershell
-ffplay -rtsp_transport tcp -i rtsp://<AMB82_IP>:554
-```
-
-`ffplay` is FFmpeg's player. `-rtsp_transport tcp` forces RTSP media over TCP (rather
-than UDP); `-i` marks the input URL. Replace `<AMB82_IP>` and add the stream path if the
-board firmware requires one. This validates the board-to-client stream before involving
-the Pi or dashboard.
-
-The Pi must be on a network that can reach the AMB82 address. `AMB82_RTSP_URL` is read by
-systemd and passed to MediaMTX at launch. Do not include credentials in screenshots or
-commit them into source control.
-
-## 4. Install MediaMTX on the Pi
-
-Browsers do not play an `rtsp://` URL directly. MediaMTX pulls the RTSP source and offers
-WebRTC and HLS pages that browsers can display. [MediaMTX browser readers](https://mediamtx.org/docs/read/web-browsers)
-The RTSP source is configured `sourceOnDemand`, so MediaMTX starts pulling only when a
-browser reader connects and stops after readers leave. [MediaMTX RTSP source settings](https://mediamtx.org/docs/publish/rtsp-cameras-and-servers)
-
-Install the official standalone ARM64 binary (this guide pins the release checked for
-this project):
-
-```bash
-cd /tmp
-wget https://github.com/bluenviron/mediamtx/releases/download/v1.22.1/mediamtx_v1.22.1_linux_arm64.tar.gz
-tar -xzf mediamtx_v1.22.1_linux_arm64.tar.gz
-sudo install -m 755 mediamtx /usr/local/bin/mediamtx
-mediamtx --version
-```
-
-- `cd /tmp` uses temporary storage for the archive.
-- `wget URL` downloads the ARM64 Linux release archive.
-- `tar -xzf`: `-x` extracts, `-z` handles gzip, `-f` selects the archive file.
-- `install -m 755` copies the binary to `/usr/local/bin` and sets owner read/write/execute
-  plus group/other read/execute permissions.
-- `mediamtx --version` reports the installed build.
-
-The app's `config/mediamtx.yml` sets the path name `amb82`, WebRTC HTTP port 8889, HLS
-port 8888, WebRTC media UDP port 8189, TCP RTSP pulling, and on-demand source behavior.
-The launch process overrides the path's RTSP source from `AMB82_RTSP_URL`. MediaMTX's
-configuration can be overridden using `MTX_...` environment variables. [MediaMTX config](https://mediamtx.org/docs/features/configuration)
-
-## 5. Configure the app and RTSP URL
-
-Install ROS runtime/build tools:
+## 5. Configure teleop on a fresh Pi
 
 ```bash
 sudo apt update
-sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions rsync
+sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions rsync ffmpeg
 mkdir -p "$HOME/mbot_ws/src" "$HOME/.config/systemd/user"
-cat > "$HOME/.config/mbot-ranger-teleop.env" <<'EOF'
-MBOT_ADDRESS=00:1B:10:60:0C:8D
-AMB82_RTSP_URL=rtsp://192.168.1.60:554
-EOF
+nano "$HOME/.config/mbot-ranger-teleop.env"
+```
+
+Set `MBOT_ADDRESS=00:1B:10:60:0C:8D` for this Ranger, or substitute the address you
+paired. On an existing installation, keep that value. The camera needs no IP setting.
+
+```bash
 chmod 600 "$HOME/.config/mbot-ranger-teleop.env"
 sudo loginctl enable-linger "$USER"
 ```
 
-Replace the sample MAC and IP with your paired Ranger address and AMB82 address. `apt
-update` refreshes indexes; `apt install` installs ROS rosbridge, BlueZ, colcon, and rsync for deployments. `mkdir -p`
-creates workspace/config directories. The quoted here-document writes the local addresses.
-`chmod 600` restricts the file to its owner. `enable-linger` keeps the user's systemd
-manager available when logged out; the teleop service itself remains on-demand.
-
-If the AMB82 URL has credentials, put them in the environment file, not the Git repo. If
-its RTSP URL requires a path (for example `/live`), include that path in `AMB82_RTSP_URL`.
+The file permissions restrict access to your account. Lingering lets its service manager
+keep running after logout.
 
 ## 6. Manual-only GitHub deployment
 
@@ -238,18 +148,18 @@ it stays off after reboot until explicitly started or deployed.
 
 ## 8. Camera toggle and browser playback
 
-The dashboard toggle loads or removes an iframe. It does not start/stop the AMB82 camera
-board itself; it starts/stops a MediaMTX reader. Because MediaMTX is configured for
-on-demand source pull, the RTSP connection opens when a reader appears and closes a few
-seconds after the last reader leaves. The built-in WebRTC page is
-`http://<PI_IP>:8889/amb82`; the HLS fallback is `http://<PI_IP>:8888/amb82`. MediaMTX
-documents WebRTC and HLS browser playback at those endpoints. [WebRTC/HLS browser pages](https://mediamtx.org/docs/read/web-browsers)
+Open `http://<PI_IP>:8080/` and turn on **Onboard camera** in Controller. The WebRTC
+viewer at `http://<PI_IP>:8889/cam/` requests the stream. All viewers share the encoder.
+MediaMTX stops the capture pipeline three seconds after its last reader disconnects.
+Close separate HLS tabs too. The HLS muxer can hold a reader for ten seconds after its
+last request. [MediaMTX on-demand settings](https://mediamtx.org/docs/references/configuration-file)
 
-Open the main UI at `http://<PI_IP>:8080`. On a LAN, allow inbound TCP 8080 (dashboard),
-9090 (rosbridge), 8889 (WebRTC signaling), and 8888 (HLS fallback), plus UDP 8189
-(WebRTC media). RTSP port 554 is an outbound Pi-to-AMB82 connection. If the WebRTC view
-does not connect, try the HLS fallback link. MediaMTX needs a correct LAN ICE candidate
-for WebRTC across network boundaries; local Wi-Fi is the target setup.
+On the trusted LAN, the dashboard uses TCP 8080, rosbridge uses TCP 9090, WebRTC uses
+TCP 8889 for signaling and UDP 8189 for media, and HLS uses TCP 8888. Try
+`http://<PI_IP>:8888/cam/` if WebRTC fails. Test the same publisher locally with
+`ffprobe -v error -rtsp_transport tcp -show_streams rtsp://127.0.0.1:8554/cam`.
+Look for H.264 at 1280x720. If it fails, check the teleop journal for a port conflict,
+a missing executable, camera permissions or a camera already in use.
 
 ## 9. Sensor modes and LED ring
 
@@ -288,8 +198,4 @@ SPP/RFCOMM channel 1. The left signed 16-bit little-endian motor value is negate
 the motor is mirrored. The bridge sends keepalives every 250 ms and forces zero if
 `/cmd_vel` is silent for 500 ms.
 
-The AMB82 RTSP stream is not played directly by a browser. MediaMTX pulls the RTSP source,
-then serves WebRTC/HLS; the dashboard's iframe is a reader. No video transcoding is
-configured. VSLAM (ESP32-CAM pose/map), guided reinforcement learning, power monitoring,
-encoders, temperature, and vibration remain coming soon. Sensor analytics receives the
-real port 9/10 readings; it does not synthesize missing data.
+The Pi sends H.264 camera video through MediaMTX. Visual SLAM, guided reinforcement learning, power monitoring, encoders, temperature and vibration are planned features.

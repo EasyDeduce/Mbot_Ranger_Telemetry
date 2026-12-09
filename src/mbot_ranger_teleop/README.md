@@ -6,12 +6,12 @@ Drive a Makeblock mBot Ranger from any phone or laptop browser on your WiFi.
 Browser (phone or laptop on the Wi-Fi)
   HTTP :8080 / page
   WebSocket :9090 / rosbridge
-  WebRTC :8889 / AMB82 camera preview
+  WebRTC :8889 / onboard Pi camera preview
   HLS :8888 / camera fallback
 
 Raspberry Pi 5 / Ubuntu 24.04 / ROS 2 Jazzy
   rosbridge -> controller mux -> Ranger bridge -> Bluetooth RFCOMM -> mBot Ranger
-  AMB82 Mini RTSP -> MediaMTX on-demand proxy -> WebRTC/HLS -> browser
+  CSI camera -> rpicam-vid -> FFmpeg H.264 -> local MediaMTX -> WebRTC/HLS -> browser
 ```
 
 The Ranger keeps its **factory firmware** (confirmed on one robot: it reports version
@@ -49,20 +49,17 @@ with a classic Bluetooth Ranger. Use a Pi model supported by Ubuntu
 24.04 ARM64; a 32-bit OS or Raspberry Pi OS is not the documented ROS Jazzy target.
 Bluetooth classic/RFCOMM must be available and enabled on the Pi.
 
-The camera is an external AMB82 Mini. MediaMTX pulls its RTSP stream only while the browser
-viewer is open, then serves WebRTC to the dashboard with an HLS fallback. The Raspberry Pi
-camera pipeline is not part of this version.
+The onboard Pi camera captures 1280×720 at 25 fps. The first viewer starts `rpicam-vid`
+and FFmpeg. MediaMTX shares one H.264 encode across viewers using WebRTC or HLS.
 
-The Pi runtime needs ROS 2 Jazzy, `rosbridge_server`, BlueZ, colcon,
-rsync, and the standalone MediaMTX binary. The clean setup and deployment guide below
-covers removal of the old Pi camera stack and installation of the AMB82 RTSP proxy.
+The Pi needs ROS 2 Jazzy, rosbridge_server, BlueZ, colcon, rsync, working `rpicam-vid`,
+FFmpeg with libx264, and MediaMTX v1.22.1. Launch uses `~/mediamtx/mediamtx` if
+executable, otherwise it looks for `mediamtx` on PATH.
 
 ## Fresh install, cleanup, services, and deep dive
 
 The full Pi 5 clean-start guide is in [docs/PI5_CLEAN_SETUP_DEEP_DIVE.md](../../docs/PI5_CLEAN_SETUP_DEEP_DIVE.md).
-It covers old-service/runner cleanup, a fresh lightweight camera and ROS setup, on-demand
-GitHub deployments, service commands, every CLI flag, and the camera/HTTP/ROS/RFCOMM packet
-paths.
+It covers camera setup, on-demand deployment, service commands and the camera and robot protocols.
 
 ## Pair once
 
@@ -107,40 +104,22 @@ as the example, so replace it with yours.
   8189 on the trusted LAN:
   `sudo ufw allow 8080/tcp && sudo ufw allow 9090/tcp && sudo ufw allow 8888/tcp && sudo ufw allow 8889/tcp && sudo ufw allow 8189/udp`.
 
-The `AMB82_RTSP_URL` value is read by the teleop launch process. The camera toggle opens
-or closes a MediaMTX browser reader; MediaMTX pulls the RTSP source on demand.
+## Onboard camera
+
+1. End any manual capture pipeline and standalone MediaMTX session with Ctrl+C before
+   starting teleop. The service opens the camera and streaming ports itself.
+2. Deploy the updated package, then open `http://<pi-ip>:8080/` and enable **Onboard camera**
+   in Controller. The direct WebRTC viewer is `http://<pi-ip>:8889/cam/`.
+   The fallback is `http://<pi-ip>:8888/cam/`.
+3. Switch the preview off and close any separate viewer tabs to release the encoder.
+   MediaMTX stops capture three seconds after its last reader disconnects. HLS can
+   take another ten seconds to release its reader after playback ends.
+
+To check the encoded stream directly on the Pi, run
+`ffprobe -v error -rtsp_transport tcp -show_streams rtsp://127.0.0.1:8554/cam`.
+This also starts capture. For service logs, run `journalctl --user -u mbot-ranger-teleop.service -f`.
 
 ## Parameters
-
-### Lower-latency video on a Windows laptop hotspot
-
-When the laptop is both hotspot and viewer, the default Pi relay sends video across
-Wi-Fi to the Pi and back to the laptop. To bypass those hops, keep ROS and the
-dashboard on the Pi but run the on-demand camera relay on Windows:
-
-1. Download and extract the [MediaMTX Windows standalone binary](https://mediamtx.org/docs/kickoff/install).
-   From PowerShell in the project root run the helper below, substituting the actual
-   camera RTSP URL (including any path) and the extracted executable location:
-
-   ```powershell
-   .\deploy\start-laptop-camera.ps1 -CameraUrl 'rtsp://AMB82_IP:554' -MediaMtx 'C:\Tools\mediamtx\mediamtx.exe'
-   ```
-
-2. After deploying this dashboard, open `http://PI_IP:8080/?camera=laptop` **on that laptop**.
-   Switch the camera on. The video reader uses the laptop's loopback address while robot
-   commands still go to the Pi. Close any old Pi video tabs. Keep this PowerShell window
-   open; Ctrl+C stops the laptop relay. The normal dashboard URL still uses the Pi relay
-   for phones or when the laptop relay isn't running. Use WebRTC for driving, not HLS.
-3. If there is no picture, try `http://127.0.0.1:8889/amb82` directly on Windows.
-   If that works but embedding fails, check the browser's local-network access permission.
-   If that too is delayed, close it and compare one direct RTSP viewer at a time:
-   `ffplay -rtsp_transport tcp -fflags nobuffer -flags low_delay -framedrop rtsp://AMB82_IP:554`.
-   Compare steady-state delay by pointing the camera at a stopwatch. If direct RTSP is
-   already delayed, try a lower bitrate on the camera itself before changing the Pi.
-
-To investigate remaining
-Pi sluggishness, compare `top -b -n 1 -o %CPU | head -20`, `free -h`, and
-`vcgencmd get_throttled` with the preview off and then on.
 
 ### Launch settings
 
@@ -149,7 +128,6 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `transport` | rfcomm | `rfcomm` (classic, works) or `ble` |
-| `camera_rtsp_url` | `AMB82_RTSP_URL` | AMB82 Mini RTSP source, e.g. `rtsp://192.168.1.60:554` |
 | `line_port`, `ultrasonic_port` | 9, 10 | Me line follower and ultrasonic RJ25 ports |
 | `sensor_poll_rate` | 10 | Total alternating sensor requests per second |
 | `led_offset` | 0 | Rotate the 0..11 ring index if physical orientation differs |
@@ -171,8 +149,7 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 - **Path replay** records the browser's outgoing velocity values and timestamps, locks
   the stick after capture, and replays that time series. It is timed command playback, not
   localization or closed-loop route following.
-- **Camera** is the AMB82 RTSP stream proxied to browser WebRTC/HLS by MediaMTX; toggle
-  the browser reader in the dashboard to pull/release the upstream stream on demand.
+- **Camera** shows the onboard Pi camera with a WebRTC preview and an HLS fallback.
 - **Line follower** reads the two-probe state from the configured RJ25 port (currently 1); **obstacle avoidance** uses
   port 10 range and turns right while the path is blocked. Both stop if their sensor data
   goes stale. Verify readings and motor direction with the Ranger raised before use.
@@ -193,9 +170,7 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
   active state; `/autonomy/heartbeat` is required to keep autonomous motion armed.
 - `/mbot/led/progress` (`std_msgs/UInt8`, 0..12) controls the 12-pixel path progress ring;
   `/mbot/led/blink` flashes the ring on a newly detected obstacle.
-- Camera: MediaMTX receives `AMB82_RTSP_URL` and serves the browser reader at
-  `http://<rpi-ip>:8889/amb82`; HLS fallback is `http://<rpi-ip>:8888/amb82`. Camera data
-  is not a ROS topic.
+- The camera uses local RTSP on port 8554 and reaches the browser through MediaMTX, outside the ROS graph.
 - Makeblock documents the Me Line Follower's blue-tag interface for Auriga ports 6–10;
   Ranger factory examples commonly use port 9. Move the currently reported port-1 cable
   to port 9 before using line-follow mode; `line_port` can be overridden if needed.
@@ -205,7 +180,7 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 - **No wheel odometry yet.** The bridge now polls the line follower on port 9 and ultrasonic
   sensor on port 10. Physical path length and LED progress are estimates from commanded
   velocity; encoders or a custom Auriga program are needed for measured distance.
-- **Bluetooth range** is roughly 10 m, so the laptop must stay near the robot.
+- **Bluetooth range** is roughly 10 m, between the onboard Pi and the Ranger. The laptop reaches the Pi over Wi-Fi.
 - Only one device can hold the classic connection at a time.
 
 ## Tests

@@ -14,9 +14,9 @@ prs = Presentation()
 prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
 prs.core_properties.title = "mBot Ranger Telemetry and Control Architecture"
-prs.core_properties.subject = "Architecture, features, ROS graph, sensors, LEDs, camera proxy, packets, hardware, and manual CI/CD"
+prs.core_properties.subject = "Architecture, features, ROS graph, sensors, LEDs, Pi camera, packets, hardware, and manual CI/CD"
 prs.core_properties.author = "Project engineering"
-prs.core_properties.keywords = "Raspberry Pi 5, ROS 2 Jazzy, mBot Ranger, RFCOMM, AMB82, MediaMTX"
+prs.core_properties.keywords = "Raspberry Pi 5, ROS 2 Jazzy, mBot Ranger, RFCOMM, CSI, MediaMTX"
 
 W, H = 13.333, 7.5
 NAVY = "17324D"
@@ -175,12 +175,12 @@ add_text(s, 0.94, 3.45, 8.7, 0.78,
          "Raspberry Pi 5  |  ROS 2 Jazzy  |  Browser teleoperation  |  RFCOMM", 15, MID, margin=0)
 add_rect(s, 0.92, 4.7, 11.35, 1.55, fill=PALE_GREY, line=LINE)
 add_text(s, 1.18, 4.97, 10.7, 0.72,
-         "A compact control stack with on-demand AMB82 video, sensor-driven Ranger modes, onboard LED feedback, and manual deployment.",
+         "A compact control stack with on-demand Pi camera video, sensor-driven Ranger modes, onboard LED feedback, and manual deployment.",
          16, NAVY, True, margin=0.02, valign=MSO_ANCHOR.MIDDLE)
 add_text(s, 0.94, 6.75, 10, 0.25, "PROJECT ARCHITECTURE  /  FEATURE FLOWS  /  ROS 2  /  DEPLOYMENT", 8, MUTED, True, margin=0)
 
 # 2 - complete architecture
-s = base_slide("01 / Architecture", "One robot, four connected paths", "Browser traffic terminates on the Pi. AMB82 RTSP is proxied to browser formats; control and sensors use ROS 2.")
+s = base_slide("01 / Architecture", "One robot, four connected paths", "The onboard Pi serves camera video to the browser and runs ROS 2 for control and sensors")
 # container regions
 add_rect(s, 0.58, 1.72, 2.15, 4.82, fill=PALE_GREY, line=LINE)
 add_text(s, 0.78, 1.9, 1.8, 0.25, "CLIENT", 9, BLUE, True, margin=0)
@@ -194,8 +194,8 @@ box_label(s, 3.34, 2.35, 1.75, 1.0, "rosbridge", "9090 WebSocket\nJSON to ROS", 
 box_label(s, 5.48, 2.35, 1.85, 1.0, "Controller mux", "/cmd_vel/web\n/cmd_vel/auto -> /cmd_vel", fill=PALE_BLUE)
 box_label(s, 7.72, 2.35, 2.05, 1.0, "Ranger bridge", "Twist -> motor mix\nRFCOMM channel 1", fill=WHITE)
 add_arrow(s, 5.12, 2.72); add_arrow(s, 7.37, 2.72); add_arrow(s, 10.33, 2.72)
-box_label(s, 3.34, 4.12, 1.75, 1.05, "AMB82 Mini", "RTSP source\nport 554", fill=PALE_GREEN)
-box_label(s, 5.48, 4.12, 1.85, 1.05, "MediaMTX", "RTSP pull on demand\npath: amb82", fill=WHITE)
+box_label(s, 3.34, 4.12, 1.75, 1.05, "Pi CSI camera", "rpicam-vid\nFFmpeg H.264", fill=PALE_GREEN)
+box_label(s, 5.48, 4.12, 1.85, 1.05, "MediaMTX", "RTSP on loopback\n/cam", fill=WHITE)
 box_label(s, 7.72, 4.12, 2.05, 1.05, "Browser outputs", "WebRTC :8889\nHLS :8888", fill=WHITE)
 add_arrow(s, 5.12, 4.5); add_arrow(s, 7.37, 4.5); add_arrow(s, 5.02, 5.68, direction="left")
 add_text(s, 3.34, 5.65, 6.3, 0.5, "Sensors: ports 9 / 10 -> telemetry; Auriga 12-pixel LED ring", 9.0, MID, True, PP_ALIGN.CENTER, margin=0)
@@ -203,15 +203,15 @@ add_text(s, 3.34, 5.65, 6.3, 0.5, "Sensors: ports 9 / 10 -> telemetry; Auriga 12
 add_rect(s, 10.58, 1.72, 2.17, 4.82, fill=PALE_GREY, line=LINE)
 add_text(s, 10.82, 1.9, 1.7, 0.25, "HARDWARE", 9, BLUE, True, margin=0)
 box_label(s, 10.84, 2.7, 1.65, 1.1, "mBot Ranger", "Me Auriga\nFactory firmware", fill=WHITE)
-add_text(s, 10.83, 4.18, 1.68, 1.25, "Ports 9 / 10\nIR + ultrasonic\n12-pixel LED ring\nAMB82 camera", 8.8, MID, False, PP_ALIGN.CENTER, margin=0.03)
-add_text(s, 0.67, 6.66, 12, 0.22, "LAN: 8080, 9090, 8888, 8889/TCP and 8189/UDP. Pi pulls AMB82 RTSP at :554.", 8.5, MUTED, False, margin=0)
+add_text(s, 10.83, 4.18, 1.68, 1.25, "Ports 9 / 10\nIR + ultrasonic\n12-pixel LED ring\nCSI camera on Pi", 8.8, MID, False, PP_ALIGN.CENTER, margin=0.03)
+add_text(s, 0.67, 6.66, 12, 0.22, "LAN: 8080, 9090, 8888, 8889/TCP and 8189/UDP. FFmpeg publishes locally on TCP 8554.", 8.5, MUTED, False, margin=0)
 
 # 3 - capability status
 s = base_slide("02 / Feature map", "What is live now, and what is staged", "IR and ultrasonic readings now come from the Ranger factory protocol; system health and VSLAM remain roadmap work.")
 card(s, 0.62, 1.72, 5.93, 4.85, "Available now", "", "RUNNABLE", fill=PALE_GREY)
 add_bullets(s, 0.9, 2.35, 5.35, 3.8, [
     "Screen joystick, keyboard, and browser gamepad control through the source mux.",
-    "On-demand AMB82 WebRTC/HLS camera preview through MediaMTX.",
+    "Onboard camera preview over WebRTC with an HLS fallback.",
     "Timed capture and replay of outgoing Twist commands; joystick locks after capture.",
     "P9 line following, P10 always-right avoidance, and LED-ring feedback.",
     "Manual-only GitHub Actions deployment to an on-demand Pi runner.",
@@ -220,7 +220,7 @@ card(s, 6.78, 1.72, 5.93, 4.85, "Coming soon", "", "ROADMAP", fill=PALE_AMBER)
 add_bullets(s, 7.06, 2.35, 5.35, 3.8, [
     "Battery / power delivery and motor encoders for measured odometry.",
     "Temperature and vibration sensors for system health.",
-    "ESP32-CAM VSLAM and guided reinforcement learning are roadmap items.",
+    "Visual SLAM and guided reinforcement learning are roadmap items.",
 ], 11, INK, 12)
 add_text(s, 0.72, 6.68, 12, 0.2, "Path distance and LED coverage are estimates from commanded velocity; no wheel encoder odometry is available.", 8.5, MUTED, margin=0)
 
@@ -264,22 +264,22 @@ for x,label in [(1.3,"t=0.00  zero"),(3.7,"t=0.10  forward"),(6.4,"t=0.20  turn"
 add_text(s,.78,6.35,11.6,.32,"Capture is browser-local, limited to five minutes, and lost on refresh. Replay is safest with the robot raised.",9,AMBER,True,margin=0)
 
 # 6 - camera
-s = base_slide("05 / Feature flow", "Camera: RTSP to browser on demand", "AMB82 remains the RTSP source; MediaMTX exposes browser-compatible WebRTC and HLS without transcoding.")
+s = base_slide("05 / Feature flow", "Onboard camera preview", "Opening the dashboard preview starts one 720p, 25 fps H.264 stream on the Pi")
 box_label(s,.7,2.0,2.25,1.3,"Dashboard toggle","open / close\nreader iframe",fill=PALE_BLUE)
-box_label(s,3.65,2.0,2.35,1.3,"MediaMTX","sourceOnDemand\nRTSP client",fill=PALE_GREY)
-box_label(s,6.7,2.0,2.35,1.3,"AMB82 Mini","RTSP source\nport 554",fill=PALE_GREEN)
+box_label(s,3.65,2.0,2.35,1.3,"Pi CSI camera","rpicam-vid\nFFmpeg libx264",fill=PALE_GREY)
+box_label(s,6.7,2.0,2.35,1.3,"MediaMTX","Local publisher\n/cam",fill=PALE_GREEN)
 box_label(s,9.8,2.0,2.75,1.3,"Browser reader","WebRTC :8889\nHLS :8888 fallback",fill=PALE_GREY)
-add_arrow(s,3.06,2.52);add_arrow(s,6.1,2.52,direction="left");add_arrow(s,9.2,2.52)
-add_text(s,3.82,3.55,2.0,.45,"rtsp://AMB82:554\nconfigured by env",8.5,BLUE,True,PP_ALIGN.CENTER,margin=0)
-add_text(s,9.92,3.55,2.5,.45,"http://PI:8889/amb82\nHLS on :8888",8.5,BLUE,True,PP_ALIGN.CENTER,margin=0)
+add_arrow(s,3.06,2.52);add_arrow(s,6.1,2.52);add_arrow(s,9.2,2.52)
+add_text(s,3.82,3.55,2.0,.45,"RTSP over TCP\n127.0.0.1:8554/cam",8.5,BLUE,True,PP_ALIGN.CENTER,margin=0)
+add_text(s,9.92,3.55,2.5,.45,"http://PI:8889/cam/\nHLS on :8888",8.5,BLUE,True,PP_ALIGN.CENTER,margin=0)
 add_line(s,4.82,3.3,4.82,3.5,color=BLUE);add_line(s,11.15,3.3,11.15,3.5,color=BLUE)
 add_rect(s,.7,4.35,5.65,1.35,fill=PALE_GREY,line=LINE)
 add_text(s,.95,4.58,5.15,.22,"WHY MEDIAMTX",8.5,BLUE,True,margin=0)
-add_text(s,.95,4.92,5.1,.52,"Web browsers cannot play RTSP directly. MediaMTX remuxes the source to WebRTC/HLS and pulls it only while a reader is attached.",9.5,INK,margin=0)
+add_text(s,.95,4.92,5.1,.52,"MediaMTX accepts one local RTSP publisher and shares its H.264 video across browser viewers.",9.5,INK,margin=0)
 add_rect(s,6.7,4.35,5.85,1.35,fill=PALE_AMBER,line=PALE_AMBER)
-add_text(s,6.95,4.58,5.3,.22,"NO PI CAMERA PIPELINE",8.5,AMBER,True,margin=0)
-add_text(s,6.95,4.92,5.3,.52,"The Pi no longer starts rpicam-vid, camera_ros, or web_video_server. Toggle-off removes the browser reader; MediaMTX closes the upstream pull after its idle delay.",9.5,INK,margin=0)
-add_text(s,.75,6.25,12,.35,"WebRTC is low latency; HLS is the browser fallback. The ESP32-CAM VSLAM feature remains separate and future work.",9,MID,margin=0)
+add_text(s,6.95,4.58,5.3,.22,"CAPTURE ON DEMAND",8.5,AMBER,True,margin=0)
+add_text(s,6.95,4.92,5.3,.52,"The first reader starts capture and encoding. Three seconds after the last reader disconnects, MediaMTX stops both processes.",9.5,INK,margin=0)
+add_text(s,.75,6.25,12,.35,"Close separate HLS viewers to release the camera. The HLS muxer has a ten-second idle timeout.",9,MID,margin=0)
 
 # 7 - ROS graph
 s = base_slide("06 / ROS 2", "ROS graph: topics arbitrate commands", "Jazzy nodes run locally on the Pi; rosbridge is the browser gateway.")
@@ -291,7 +291,7 @@ box_label(s,3.35,4.05,2.25,.92,"Mux selection","/control/source",fill=PALE_GREY)
 box_label(s,6.15,4.05,2.15,.92,"Selected output","/cmd_vel",fill=PALE_GREY)
 box_label(s,9.1,4.05,2.5,.92,"Robot link state","/mbot/connected",fill=PALE_GREY)
 add_text(s,.88,5.35,11.5,.98,"Sensors: /mbot/line_follower/state (UInt8), /mbot/ultrasonic/distance_cm (Float32), /mbot/telemetry (String JSON)\nLED control: /mbot/led/progress (UInt8 0..12), /mbot/led/blink (Bool)\nAutonomy: /autonomy/mode + /autonomy/heartbeat -> /cmd_vel/auto",9.5,INK,margin=0)
-add_text(s,.78,6.48,11.9,.3,"AMB82 video is proxied by MediaMTX, not represented as a ROS image topic.",8.5,BLUE,True,margin=0)
+add_text(s,.78,6.48,11.9,.3,"MediaMTX carries Pi camera video outside the ROS graph.",8.5,BLUE,True,margin=0)
 
 # 9 - analytics / sensor readiness
 s = base_slide("08 / Telemetry", "Real sensor values, honest health status", "IR/ultrasonic are read from the Auriga protocol; unavailable health sensors remain clearly marked.")
@@ -344,8 +344,8 @@ add_text(s,7.05,2.03,5.3,.22,"RFCOMM PAYLOAD / 10 BYTES",8.5,BLUE,True,margin=0)
 add_text(s,7.05,2.48,5.2,.42,"FF 55 07 00 02 05 6A FF 96 00",14,NAVY,True,margin=0)
 add_text(s,7.05,3.13,5.1,.48,"Prefix + signed little-endian left/right values; left is negated.",9,MID,margin=0)
 add_text(s,.8,4.45,11.5,.55,"Browser -> WebSocket frame (masked JSON) -> rosbridge -> ROS 2 /cmd_vel/web -> mux -> /cmd_vel -> bridge -> Bluetooth RFCOMM -> Ranger firmware.",10,INK,True,PP_ALIGN.CENTER,margin=0)
-add_text(s,.8,5.23,11.5,.66,"The browser-to-Pi WebSocket and camera HTTP streams use TCP. TCP is a byte stream, not one packet per ROS message or JPEG frame. RFCOMM also streams bytes over Bluetooth L2CAP/ACL; the OS handles radio packet segmentation.",9,MID,False,PP_ALIGN.CENTER,margin=0)
-add_text(s,.8,6.15,11.5,.4,"Camera path is separate: AMB82 RTSP -> MediaMTX sourceOnDemand -> browser WebRTC; HLS provides a fallback.",9,BLUE,True,PP_ALIGN.CENTER,margin=0)
+add_text(s,.8,5.23,11.5,.66,"Rosbridge sends control messages over WebSocket/TCP. WebRTC carries camera media over UDP. The Pi uses RFCOMM over Bluetooth L2CAP/ACL for the robot link.",9,MID,False,PP_ALIGN.CENTER,margin=0)
+add_text(s,.8,6.15,11.5,.4,"FFmpeg publishes H.264 to the Pi over loopback RTSP/TCP. Only the encoded stream crosses Wi-Fi.",9,BLUE,True,PP_ALIGN.CENTER,margin=0)
 
 # 13 - sensors and LEDs
 s = base_slide("12 / Auriga protocol", "Sensor requests and ring LED commands", "Factory-firmware extension requests return typed replies; the bridge correlates them by extension ID.")
@@ -371,7 +371,7 @@ s = base_slide("13 / Roadmap", "Next integrations", "The current modes work from
 roadmap=[
     ("01","Measured odometry","Add encoder feedback for physical route length and closed-loop replay correction."),
     ("02","System health","Battery/power delivery, motor encoders, temperature, vibration, and watchdog telemetry."),
-    ("03","ESP32-CAM VSLAM","Camera calibration, pose estimation, localization, and map persistence."),
+    ("03","Visual SLAM","Camera calibration, pose estimation, localization, and map persistence."),
     ("04","Guided learning","Record a human demonstration, train/evaluate a policy, and replay with safety limits."),
 ]
 for i,(n,t,d) in enumerate(roadmap):
@@ -387,8 +387,8 @@ refs=[
     "Project source: launch, bridge_node.py, protocol.py, sensor parser, autonomy_manager.py, controller_mux.py, MediaMTX config.",
     "Project docs: docs/PI5_CLEAN_SETUP_DEEP_DIVE.md and src/mbot_ranger_teleop/README.md.",
     "Makeblock sensor references: support.makeblock.com Me Line Follower and Me Ultrasonic guides.",
-    "AMB82 RTSP example: Ameba Arduino documentation; default RTSP port 554.",
-    "MediaMTX WebRTC/HLS browser reader and RTSP source-on-demand documentation: mediamtx.org/docs.",
+    "Camera capture and encoding options are in the Pi setup guide.",
+    "MediaMTX WebRTC/HLS browser reader and on-demand publishing documentation: mediamtx.org/docs.",
 ]
 add_bullets(s,.78,1.9,11.8,4.55,refs,10,INK,13)
 

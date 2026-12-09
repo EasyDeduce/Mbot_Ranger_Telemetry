@@ -1,17 +1,31 @@
 logLevel: info
 
-# The AMB82 is an RTSP source. This Pi only proxies it to browser-readable WebRTC/HLS.
-rtsp: false
+rtsp: true
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+rtmp: false
+srt: false
+moq: false
 hls: true
 hlsAddress: :8888
+hlsMuxerCloseAfter: 10s
 webrtc: true
 webrtcAddress: :8889
 webrtcLocalUDPAddress: :8189
 
+authInternalUsers:
+  - user: any
+    ips: [127.0.0.1]
+    permissions: [{action: publish, path: cam}]
+  - user: any
+    permissions: [{action: read, path: cam}]
+
 paths:
-  amb82:
-    source: rtsp://127.0.0.1:554
-    sourceOnDemand: true
-    sourceOnDemandStartTimeout: 10s
-    sourceOnDemandCloseAfter: 3s
-    rtspTransport: tcp
+  cam:
+    source: publisher
+    runOnDemand: >-
+      bash -o pipefail -c 'rpicam-vid -n -t 0 --width 1280 --height 720 --framerate 25 --codec yuv420 -o -
+      | ffmpeg -nostdin -hide_banner -nostats -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 25 -i pipe:0
+      -c:v libx264 -preset ultrafast -tune zerolatency -g 25 -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/cam'
+    runOnDemandStartTimeout: 15s
+    runOnDemandCloseAfter: 3s

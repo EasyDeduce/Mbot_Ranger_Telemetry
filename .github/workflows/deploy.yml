@@ -44,6 +44,7 @@ jobs:
           mkdir -p "$HOME/mbot_ws/src/mbot_ranger_teleop" "$HOME/mbot_ws/deploy"
           rsync -az --delete src/mbot_ranger_teleop/ "$HOME/mbot_ws/src/mbot_ranger_teleop/"
           rsync -az deploy/ "$HOME/mbot_ws/deploy/"
+          rm -f "$HOME/mbot_ws/deploy/start-laptop-camera.ps1"
 
       - name: Build and restart service
         run: |

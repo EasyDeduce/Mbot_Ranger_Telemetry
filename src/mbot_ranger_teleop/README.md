@@ -63,6 +63,21 @@ It covers camera setup, on-demand deployment, service commands and the camera an
 
 ## Pair once
 
+Bluetooth pairing is only needed for RFCOMM. To use the onboard Pi's USB cable,
+install `python3-serial`, give the service user `dialout` membership, and reboot
+after changing groups. Set the following in `~/.config/mbot-ranger-teleop.env`:
+
+```ini
+MBOT_TRANSPORT=serial
+MBOT_SERIAL_DEVICE=/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0
+```
+
+Deploy the updated package and restart `mbot-ranger-teleop.service` with
+`systemctl --user restart mbot-ranger-teleop.service`. USB confirms an ultrasonic
+reply before reporting connected. To switch back, set `MBOT_TRANSPORT=rfcomm`,
+retain your paired `MBOT_ADDRESS`, and restart. For a manual ROS launch pass
+`transport:=serial` and optionally `serial_device:=/dev/ttyUSB0`.
+
 ```bash
 bluetoothctl
 ```
@@ -155,10 +170,42 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
   goes stale. Verify readings and motor direction with the Ranger raised before use.
 - **Data analytics** ingests the decoded port 9 and port 10 values, with name/value filters
   and a sparkline.
-- **Power, encoders, temperature/vibration, Visual SLAM, and guided reinforcement
+- **Visual SLAM** builds a sparse session map from the onboard camera. See the setup steps below.
+- **Power, encoders, temperature/vibration, and guided reinforcement
   learning** are marked coming soon; there is no fake or simulated telemetry.
 
+## Start visual mapping
+
+1. On the Pi install the OpenCV runtime with `sudo apt install python3-opencv python3-numpy`.
+   Deploy the updated ROS package and dashboard together.
+2. Open **Visual SLAM → Start mapping**. The first subscriber to `/vslam/map`
+   opens the shared local RTSP stream. All subscribers see the same mapping session.
+3. Move past textured, stationary objects with some sideways translation. To drive,
+   return to **Controller → Enable screen joystick**. Mapping continues as you change views.
+4. Return to **Visual SLAM** for the top-down camera trajectory, landmark count and
+   geometric inliers. If tracking drops, look back at a previously mapped area.
+   **Export map** saves the displayed X/Z projection and recent trajectory as JSON.
+   Stop mapping or close the page to release your subscription. The final subscriber
+   leaving ends the session. A camera disconnect can also start a fresh map.
+
+The node processes grayscale frames at 640×360 up to four times per second. It
+initializes from two views, triangulates sparse 3D landmarks and estimates new
+camera poses against them with RANSAC PnP. It retains up to 2,400 landmarks and
+600 recent positions. The map has arbitrary scale and can drift. Global pose-graph
+optimization, metric odometry and restoring an exported map are outside this version.
+
+For calibrated tracking, save a JSON object in `~/.config/mbot-camera-intrinsics.json`
+with `K` (nine row-major intrinsic matrix entries for the **1280×720 stream**) and
+`D` (OpenCV pinhole distortion coefficients from calibration at that crop and focus).
+Start a new session to load it. With no file, the dashboard labels its focal-length
+estimate. The mapper publishes status and geometry only and has no motor publisher.
+
+Open **Project architecture** in the dashboard sidebar to explore the components offline.
+
 ## Topics
+
+- `/vslam/map` (`std_msgs/String`) carries tracking status, inlier count, the X/Z trajectory
+  and a sample of the sparse landmarks as JSON. Subscribing requests a mapping session.
 
 - `/cmd_vel` (`geometry_msgs/Twist`) is the controller mux output consumed by the Ranger
   bridge. The mux selects browser input (`/cmd_vel/web`), autonomy (`/cmd_vel/auto`), or neither via `/control/source` (`web`, `auto`, or `none`).
@@ -186,9 +233,9 @@ Launch arguments (`ros2 launch ... max_speed:=100`) or `bridge` node parameters.
 ## Tests
 
 ```bash
-cd mbot_ranger_teleop && python3 -m pytest test/
+cd src/mbot_ranger_teleop && python3 -m pytest test/
 ```
-These cover the packet bytes and wheel mixing only.
+These cover packet bytes, wheel mixing, and synthetic camera motion with tracking loss and recovery.
 
 ## Licences
 

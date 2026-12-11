@@ -32,6 +32,7 @@
   .nav-icon svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
   .nav-tag { margin-left:auto; color:#969890; font-size:9px; letter-spacing:.08em; text-transform:uppercase; }
   .sidebar-bottom { margin-top:auto; padding:14px 12px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; }
+  .architecture-link { color:var(--muted); font-size:12px; margin:8px 12px; text-underline-offset:3px; }
   .sidebar-bottom b { color:var(--ink); font-weight:600; }
   main { min-width:0; padding:26px clamp(18px,3vw,44px) 48px; }
   .topbar { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:25px; }
@@ -138,6 +139,9 @@
     .shell { display:block; padding-bottom:74px; }
     .sidebar { position:fixed; z-index:8; inset:auto 0 0; height:68px; padding:5px 6px max(5px,env(safe-area-inset-bottom)); border:0; border-top:1px solid var(--line); background:#fff; display:block; }
     .brand,.nav-label,.sidebar-bottom { display:none; }
+    .sidebar { display:flex; align-items:center; overflow-x:auto; gap:8px; }
+    .sidebar > div,.sidebar > a { flex-shrink:0; }
+    .sidebar .architecture-link { white-space:nowrap; }
     .nav { display:flex; height:100%; justify-content:space-around; gap:0; }
     .nav button { width:auto; min-width:48px; padding:5px 4px; flex-direction:column; justify-content:center; gap:1px; border-radius:8px; font-size:9px; }
     .nav-icon { font-size:15px; }.nav-tag { display:none; }
@@ -161,17 +165,18 @@
         <button data-view="replay"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 11.8-3"/></svg></span>Path replay</button>
         <button data-view="line"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 20c0-4 5-4 5-8s-5-4-5-8M14 20c0-4 5-4 5-8s-5-4-5-8"/></svg></span>Line follower<span class="nav-tag">Sensor</span></button>
         <button data-view="avoid"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 12h3m10 0h3M7 8a6 6 0 0 1 10 0M7 16a6 6 0 0 0 10 0"/><circle cx="12" cy="12" r="1"/></svg></span>Obstacle avoid<span class="nav-tag">Sensor</span></button>
+        <button data-view="vslam"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span>Visual SLAM</button>
         <button data-view="analytics"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg></span>Analytics</button>
       </nav>
     </div>
     <div>
       <div class="nav-label">In development</div>
       <nav class="nav" aria-label="Future modes">
-        <button data-view="vslam"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span>Visual SLAM<span class="nav-tag">Soon</span></button>
         <button data-view="learning"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3zM19 16v5m-2.5-2.5h5"/></svg></span>Guided learning<span class="nav-tag">Soon</span></button>
       </nav>
     </div>
-    <div class="sidebar-bottom">Robot <b>mBot Ranger</b><br>Transport <b>Bluetooth RFCOMM</b></div>
+    <a class="architecture-link" href="architecture.html">Project architecture &nearr;</a>
+    <div class="sidebar-bottom">Robot <b>mBot Ranger</b><br>Controller <b>Me Auriga</b></div>
   </aside>
 
   <main>
@@ -254,12 +259,19 @@
       </div>
     </section>
 
-     <section class="view" id="view-vslam"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Visual SLAM</h2><p class="sub" style="max-width:430px;margin:8px auto 0">Planned for the onboard Pi camera. This mode will use calibrated images to estimate the robot's position and build a map.</p></div></div></article></section>
+    <section class="view" id="view-vslam">
+      <article class="card"><div class="card-head"><div><div class="kicker">Onboard camera</div><h2>Visual mapping</h2>
+      <p class="sub">Start mapping, then drive slowly in Controller. Move sideways past textured objects to establish depth.</p></div></div>
+      <button id="map-toggle" disabled>Start mapping</button> <button id="map-save" disabled>Export map</button>
+      <p id="map-status" role="status">Stopped</p><canvas id="map-canvas" width="900" height="420" style="width:100%;background:#f4f5f1;border-radius:10px" aria-label="Top view of camera trajectory and sparse landmarks"></canvas>
+      <p id="map-stats"></p><p class="sub">Camera X/Z plane ? relative scale. Dots show landmarks. The line shows camera motion.</p>
+      </article></section>
      <section class="view" id="view-learning"><article class="card"><div class="coming"><div><div class="coming-mark"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3zM19 16v5m-2.5-2.5h5"/></svg></div><span class="badge soon">Coming soon</span><h2 style="margin-top:12px">Guided reinforcement learning</h2><p class="sub" style="max-width:430px;margin:8px auto 0">A future mode for recording a human demonstration, training a policy, and replaying it with safety limits. Current path replay is timed command playback, not learned behavior.</p></div></div></article></section>
   </main>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="roslib.min.js"></script>
+<script src="mapping.js"></script>
 <script src="nipplejs.js"></script>
 <script>
 (() => {
@@ -267,6 +279,7 @@
   const MAX_LIN = 0.5, MAX_ANG = 2.0, PUBLISH_MS = 100, ZERO_TICKS = 5, MAX_CAPTURE_MS = 300000;
   const wsUrl = location.hostname ? `ws://${location.hostname}:9090` : "";
   const ros = new ROSLIB.Ros();
+  const drawMap = initMapping(ros);
   const webCmd = new ROSLIB.Topic({ ros, name: "/cmd_vel/web", messageType: "geometry_msgs/Twist" });
   const controlSource = new ROSLIB.Topic({ ros, name: "/control/source", messageType: "std_msgs/String" });
   const autonomyMode = new ROSLIB.Topic({ ros, name: "/autonomy/mode", messageType: "std_msgs/String" });
@@ -285,6 +298,8 @@
   function publishMode(mode) { state.autonomyMode=mode; if(state.connected)autonomyMode.publish(new ROSLIB.Message({data:mode})); }
   function selectView(name) {
     state.view=name;
+    if(name==="vslam") drawMap();
+    refreshSensorUI();
     if (name !== "control" && state.camera) toggleCamera(false);
     if (name === "analytics") renderTelemetry();
     if(state.autonomyMode!=="none"&&state.autonomyMode!==name)stopAutonomy();
@@ -338,7 +353,6 @@
 
   function attachJoy(zoneId,padId){const zone=$(zoneId);const joy=nipplejs.create({zone:zone,mode:"static",position:{left:"50%",top:"50%"},color:"#22231f",size:164});joy.on("move",(_,d)=>{const mag=Math.min(d.distance/82,1);state.stick={x:d.vector.x*mag,y:d.vector.y*mag}});joy.on("end",()=>{state.stick={x:0,y:0};});}
   attachJoy("joy-zone","pad"); attachJoy("replay-joy-zone","replay-pad");
-  document.querySelectorAll("#pad .nipple, #replay-pad .nipple");
   window.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();emergencyStop();return}const k=e.key.length===1?e.key.toLowerCase():e.key;if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","w","a","s","d"].includes(k)){e.preventDefault();state.keys.add(k)}});
   window.addEventListener("keyup",e=>state.keys.delete(e.key.length===1?e.key.toLowerCase():e.key));
   $("stop").addEventListener("click",emergencyStop);
@@ -383,6 +397,7 @@
 
   function lineDescription(value){return ["Both probes on black","Left probe black; correcting left","Right probe black; correcting right","Both probes white; line lost"][value]||"Unknown sensor state"}
   function refreshSensorUI(){
+    if (document.hidden || !["line","avoid","analytics"].includes(state.view)) return;
     const now=Date.now(),lineFresh=state.lineState!==null&&now-state.lineAt<600,rangeFresh=state.distanceCm!==null&&now-state.distanceAt<600;
     $("line-value").textContent=lineFresh?String(state.lineState):"--";
     $("line-meaning").textContent=lineFresh?lineDescription(state.lineState):"No fresh reading on port 9";
@@ -409,15 +424,35 @@
   $("obstacle-threshold").addEventListener("change",e=>{const value=Number(e.target.value);if(Number.isFinite(value)&&state.connected)obstacleThreshold.publish(new ROSLIB.Message({data:Math.max(5,Math.min(100,value))}))});
   setInterval(()=>{if(state.autonomyMode!=="none"&&state.connected)autonomyHeartbeat.publish(new ROSLIB.Message({data:true}));refreshSensorUI()},250);
 
-  function renderTelemetry(){const name=$("filter-name").value.trim().toLowerCase(),op=$("filter-op").value,threshold=Number($("filter-value").value);const filtered=state.telemetry.filter(x=>(!name||String(x.name).toLowerCase().includes(name))&&(op==="any"||(Number.isFinite(threshold)&&(op==="gt"?Number(x.value)>threshold:op==="lt"?Number(x.value)<threshold:Number(x.value)===threshold))));const body=$("telemetry-rows");body.replaceChildren();if(!filtered.length){body.innerHTML='<tr><td colspan="4" class="empty">Waiting for decoded sensor samples from the Ranger.</td></tr>';$("trend-summary").textContent="Waiting for numeric samples";$("sparkline-path").setAttribute("points","");$("sparkline-area").setAttribute("d","");return}filtered.slice(-200).reverse().forEach(x=>{const row=document.createElement("tr");for(const v of [new Date(x.t).toLocaleTimeString(),x.name,x.value,x.unit||""]){const cell=document.createElement("td");cell.textContent=v;row.appendChild(cell)}body.appendChild(row)});const values=filtered.slice(-60).map(x=>Number(x.value)).filter(Number.isFinite);if(values.length){const min=Math.min(...values),max=Math.max(...values),range=max-min||1,points=values.map((v,i)=>`${values.length===1?300:i*600/(values.length-1)},${66-(v-min)*56/range}`).join(" ");$("sparkline-path").setAttribute("points",points);$("sparkline-area").setAttribute("d",`M0 72 L${points.replaceAll(" "," L")} L600 72 Z`);$("trend-summary").textContent=`${values.length} samples  |  ${min.toFixed(2)}-${max.toFixed(2)}`}else{$("trend-summary").textContent="No numeric samples"}}
+  const telemetryRows = new WeakMap();
+  function reconcileTelemetry(body, samples) {
+    const wanted = samples.map(sample => {
+      let row = telemetryRows.get(sample);
+      if (row) return row;
+      row = document.createElement("tr");
+      for (const value of [new Date(sample.t).toLocaleTimeString(), sample.name, sample.value, sample.unit || ""]) {
+        row.insertCell().textContent = value;
+      }
+      telemetryRows.set(sample, row);
+      return row;
+    });
+    const retained = new Set(wanted);
+    for (const row of Array.from(body.rows)) if (!retained.has(row)) row.remove();
+    let cursor = body.firstElementChild;
+    for (const row of wanted) {
+      if (row === cursor) cursor = cursor.nextElementSibling;
+      else body.insertBefore(row, cursor);
+    }
+  }
+  function renderTelemetry(){const name=$("filter-name").value.trim().toLowerCase(),op=$("filter-op").value,threshold=Number($("filter-value").value);const filtered=state.telemetry.filter(x=>(!name||String(x.name).toLowerCase().includes(name))&&(op==="any"||(Number.isFinite(threshold)&&(op==="gt"?Number(x.value)>threshold:op==="lt"?Number(x.value)<threshold:Number(x.value)===threshold))));const body=$("telemetry-rows");if(!filtered.length){body.innerHTML='<tr><td colspan="4" class="empty">Waiting for decoded sensor samples from the Ranger.</td></tr>';$("trend-summary").textContent="Waiting for numeric samples";$("sparkline-path").setAttribute("points","");$("sparkline-area").setAttribute("d","");return}reconcileTelemetry(body,filtered.slice(-200).reverse());const values=filtered.slice(-60).map(x=>Number(x.value)).filter(Number.isFinite);if(values.length){const min=Math.min(...values),max=Math.max(...values),range=max-min||1,points=values.map((v,i)=>`${values.length===1?300:i*600/(values.length-1)},${66-(v-min)*56/range}`).join(" ");$("sparkline-path").setAttribute("points",points);$("sparkline-area").setAttribute("d",`M0 72 L${points.replaceAll(" "," L")} L600 72 Z`);$("trend-summary").textContent=`${values.length} samples  |  ${min.toFixed(2)}-${max.toFixed(2)}`}else{$("trend-summary").textContent="No numeric samples"}}
   ["filter-name","filter-op","filter-value"].forEach(id=>$(id).addEventListener("input",renderTelemetry));$("filter-clear").addEventListener("click",()=>{$("filter-name").value="";$("filter-value").value="";$("filter-op").value="any";renderTelemetry()});
 
   ros.on("connection",()=>{state.connected=true;pill("p-ros",true);setSource(state.source);toast("Dashboard connected")});
   ros.on("close",()=>{state.connected=false;state.robot=false;pill("p-ros",false);pill("p-bot",false);if(wsUrl)setTimeout(()=>ros.connect(wsUrl),2000)});
   ros.on("error",()=>{});
   new ROSLIB.Topic({ros,name:"/mbot/connected",messageType:"std_msgs/Bool"}).subscribe(m=>{state.robot=m.data;pill("p-bot",m.data)});
-  lineStateTopic.subscribe(m=>{state.lineState=m.data;state.lineAt=Date.now();refreshSensorUI()});
-  ultrasonicTopic.subscribe(m=>{state.distanceCm=Number(m.data);state.distanceAt=Date.now();refreshSensorUI()});
+  lineStateTopic.subscribe(m=>{state.lineState=m.data;state.lineAt=Date.now()});
+  ultrasonicTopic.subscribe(m=>{state.distanceCm=Number(m.data);state.distanceAt=Date.now()});
   autonomyStatus.subscribe(m=>{state.autonomyStatus=m.data;if(/disarmed|operator link lost/.test(m.data)){state.autonomyMode="none";setSource("none");toast(m.data)}if(state.view==="line")$("line-status").textContent=m.data;if(state.view==="avoid")$("avoid-status").textContent=m.data;refreshSensorUI()});
   ledProgress.subscribe(m=>{state.led=m.data;$("led-progress-label").textContent=`Onboard ring: ${state.led}/12 path segments`;$("led-dot").style.background=state.led?"#83ae22":"#c7c9c2"});
   let telemetryDirty = false;

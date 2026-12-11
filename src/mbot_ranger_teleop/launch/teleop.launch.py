@@ -27,7 +27,8 @@ def generate_launch_description():
             DeclareLaunchArgument("ultrasonic_port", default_value="10"),
             DeclareLaunchArgument("sensor_poll_rate", default_value="10.0"),
             DeclareLaunchArgument("led_offset", default_value="0"),
-            DeclareLaunchArgument("transport", default_value="rfcomm", description="rfcomm (classic, works) or ble"),
+            DeclareLaunchArgument("transport", default_value="rfcomm", description="serial, rfcomm or ble"),
+            DeclareLaunchArgument("serial_device", default_value="/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0"),
             DeclareLaunchArgument("address", default_value="", description="robot's classic Bluetooth address, e.g. 00:1B:10:60:0C:8D"),
             DeclareLaunchArgument("max_speed", default_value="150", description="motor units, 0-255"),
             DeclareLaunchArgument("invert_linear", default_value="false", description="flip forward/backward only"),
@@ -43,6 +44,7 @@ def generate_launch_description():
                 parameters=[
                     {
                         "transport": LaunchConfiguration("transport"),
+                        "serial_device": LaunchConfiguration("serial_device"),
                         "address": LaunchConfiguration("address"),
                         "max_speed": ParameterValue(LaunchConfiguration("max_speed"), value_type=int),
                         "invert_linear": ParameterValue(LaunchConfiguration("invert_linear"), value_type=bool),
@@ -78,6 +80,7 @@ def generate_launch_description():
                 cmd=[mediamtx, mediamtx_config],
                 output="screen",
             ),
+            Node(package="mbot_ranger_teleop", executable="visual_mapper", output="screen"),
             ExecuteProcess(
                 cmd=["python3", "-m", "http.server", LaunchConfiguration("web_port"), "--directory", web_dir],
                 output="screen",

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project architecture · Ranger</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f2;color:#20231e;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:40px clamp(20px,5vw,70px) 80px}a{color:#454940;text-underline-offset:4px}
+header{padding:52px 0 30px;border-bottom:2px solid #252922}h1{font-size:clamp(2rem,6vw,4rem);letter-spacing:-.055em;line-height:1.02;margin:0}
+header p{color:#555c51;margin-bottom:0}.layer{display:grid;grid-template-columns:minmax(150px,1fr) 3fr;gap:24px;padding:30px 0;border-bottom:1px solid #d3d7cd}
+h2{font-size:1.25rem;line-height:1.3;margin:.3rem 0}.label{font:600 .72rem/1.4 monospace;letter-spacing:.1em;text-transform:uppercase;color:#606858}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}details{background:white;border:1px solid #d5d9d0;border-radius:12px}
+summary{cursor:pointer;padding:15px 40px 15px 16px;position:relative;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:'+';position:absolute;right:16px;top:15px;color:#59624e}
+details[open] summary::after{content:'−'}summary:hover,details[open]{background:#f0f3eb}summary:focus-visible{outline:2px solid #476235;border-radius:12px}
+summary small{display:block;color:#5e6458}details p{font-size:.9rem;margin:0;padding:0 16px 18px;overflow-wrap:anywhere}
+@media(max-width:650px){.layer{grid-template-columns:1fr;gap:12px}.tiles{grid-template-columns:1fr}header{padding-top:32px}}
+</style></head><body><main><a href="./index.html">← Ranger control</a>
+<header><h1>Project architecture</h1><p>Follow a drive command, a sensor reading or a camera frame through the onboard Pi.</p></header>
+<section class="layer"><div><span class="label">Operator</span><h2>Browser and controls</h2></div><div class="tiles">
+<details><summary><strong>Controller</strong><small>Joystick, keyboard and gamepad</small></summary><p>The dashboard publishes geometry_msgs/Twist on /cmd_vel/web over rosbridge. The speed slider scales the command before it leaves the browser.</p></details>
+<details><summary><strong>Path replay</strong><small>Timed command capture</small></summary><p>The browser records velocities and timestamps. Replay publishes those commands at their recorded offsets and sends estimated route progress to /mbot/led/progress.</p></details>
+<details><summary><strong>Analytics</strong><small>Live sensor history</small></summary><p>The browser retains up to 1,000 telemetry records and filters by name and value. The active analytics view plots the most recent numeric samples.</p></details>
+</div></section>
+<section class="layer"><div><span class="label">Robot</span><h2>ROS 2 and the Ranger</h2></div><div class="tiles">
+<details><summary><strong>Rosbridge</strong><small>WebSocket · TCP 9090</small></summary><p>ROSLIB translates browser subscriptions and publications into rosbridge JSON. rosbridge_server connects them to the local ROS 2 Jazzy graph.</p></details>
+<details><summary><strong>Controller mux</strong><small>One velocity source</small></summary><p>The mux selects /cmd_vel/web or /cmd_vel/auto using /control/source and forwards the selected Twist to /cmd_vel.</p></details>
+<details><summary><strong>Autonomy</strong><small>Line following and obstacle avoidance</small></summary><p>The autonomy manager reads IR state and ultrasonic distance. A browser heartbeat keeps autonomous motion armed. Stale readings stop movement.</p></details>
+<details><summary><strong>Motor bridge</strong><small>USB serial or Bluetooth RFCOMM</small></summary><p>The bridge mixes velocity into signed wheel commands and sends Makeblock frames to the Auriga. USB uses a CH340 at 115200 baud and verifies a sensor reply on connection. Bluetooth uses RFCOMM channel 1. The bridge commands a stop after 0.5 seconds without velocity updates.</p></details>
+<details><summary><strong>Sensors and LEDs</strong><small>Auriga ports 9 and 10</small></summary><p>The bridge alternates requests for line state and ultrasonic range. It publishes decoded readings and drives the 12-pixel ring for replay progress and obstacle detection.</p></details>
+</div></section>
+<section class="layer"><div><span class="label">Vision</span><h2>One camera, two consumers</h2></div><div class="tiles">
+<details><summary><strong>Camera publisher</strong><small>CSI · 1280 × 720 · 25 fps</small></summary><p>A reader requesting /cam starts rpicam-vid. FFmpeg encodes YUV420 frames with libx264 and sends H.264 over TCP to rtsp://127.0.0.1:8554/cam.</p></details>
+<details><summary><strong>MediaMTX</strong><small>WebRTC preview and local RTSP</small></summary><p>Controller embeds the Pi’s WebRTC player on port 8889. HLS is available on 8888. The mapper shares the same publisher. Capture stops after the final reader leaves.</p></details>
+<details><summary><strong>Visual mapper</strong><small>OpenCV · sparse monocular map</small></summary><p>A subscription to /vslam/map starts an RTSP reader. ORB features seed a two-view map. Later frames match stored landmarks for pose recovery and new keyframes add triangulated landmarks. The dashboard draws the camera path in the X/Z plane.</p></details>
+</div></section>
+<section class="layer"><div><span class="label">Operations</span><h2>Deployment and runtime</h2></div><div class="tiles">
+<details><summary><strong>GitHub Actions</strong><small>Manual ARM64 deployment</small></summary><p>A hosted job runs package tests. The self-hosted rpi runner copies the package into ~/mbot_ws/src, builds it with colcon and starts the user service.</p></details>
+<details><summary><strong>Teleop service</strong><small>systemd · ROS launch</small></summary><p>mbot-ranger-teleop.service reads the robot address from the user environment file. The launch file starts the ROS nodes, MediaMTX and the dashboard HTTP server on port 8080.</p></details>
+</div></section>
+</main></body></html>

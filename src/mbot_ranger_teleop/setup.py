@@ -23,6 +23,7 @@ setup(
     license="MIT",
     entry_points={
         "console_scripts": [
+            "visual_mapper = mbot_ranger_teleop.slam_node:main",
             "bridge = mbot_ranger_teleop.bridge_node:main",
             "controller_mux = mbot_ranger_teleop.controller_mux:main",
             "autonomy_manager = mbot_ranger_teleop.autonomy_manager:main",

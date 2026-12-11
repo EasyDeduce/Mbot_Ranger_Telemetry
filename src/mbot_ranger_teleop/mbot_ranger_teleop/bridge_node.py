@@ -25,7 +25,8 @@ KEEPALIVE_S = 0.25  # re-send the current command this often
 class MbotBridge(Node):
     def __init__(self):
         super().__init__("mbot_bridge")
-        self.declare_parameter("transport", "rfcomm")  # "rfcomm" (classic, works) or "ble"
+        self.declare_parameter("transport", "rfcomm")
+        self.declare_parameter("serial_device", "/dev/serial/by-id/usb-1a86_USB2.0-Serial-if00-port0")
         self.declare_parameter("address", "")  # classic address, e.g. 00:1B:10:60:0C:8D
         self.declare_parameter("channel", 1)  # RFCOMM channel
         self.declare_parameter("name_prefix", "Makeblock_LE")  # BLE only
@@ -90,14 +91,19 @@ class MbotBridge(Node):
                 p("address").value,
                 int(p("channel").value),
                 log=log,
-                on_data=self._on_rfcomm_data,
+                on_data=self._raw_responses.put,
             )
+        elif transport == "serial":
+            from .serial_link import SerialLink
+
+            self.link = SerialLink(p("serial_device").value, int(p("ultrasonic_port").value),
+                                   log, self._raw_responses.put)
         elif transport == "ble":
             from .ble_link import BleLink
 
             self.link = BleLink(name_prefix=p("name_prefix").value, address=p("address").value, log=log)
         else:
-            raise RuntimeError(f"unknown transport {transport!r}; use 'rfcomm' or 'ble'")
+            raise RuntimeError(f"unknown transport {transport!r}; use 'serial', 'rfcomm' or 'ble'")
         self.link.start()
 
         self.create_subscription(Twist, "cmd_vel", self._on_cmd_vel, 10)
@@ -151,9 +157,6 @@ class MbotBridge(Node):
             self._led_link_seen = True
         elif not self.link.connected:
             self._led_link_seen = False
-
-    def _on_rfcomm_data(self, data):
-        self._raw_responses.put(data)
 
     def _poll_sensor(self):
         while True:

@@ -21,10 +21,10 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          python-version: "3.12"
 
       - name: Install test dependency
-        run: python -m pip install pytest
+        run: python -m pip install pytest opencv-python-headless
 
       - name: Run package tests
         working-directory: src/mbot_ranger_teleop

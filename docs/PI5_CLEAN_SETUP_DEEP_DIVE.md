@@ -93,7 +93,7 @@ rpicam-vid -n -t 0 --width 1280 --height 720 --framerate 25 --codec yuv420 -o - 
 
 ```bash
 sudo apt update
-sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions rsync ffmpeg
+sudo apt install ros-jazzy-rosbridge-server bluez python3-colcon-common-extensions rsync ffmpeg python3-opencv python3-numpy
 mkdir -p "$HOME/mbot_ws/src" "$HOME/.config/systemd/user"
 nano "$HOME/.config/mbot-ranger-teleop.env"
 ```
@@ -198,4 +198,4 @@ SPP/RFCOMM channel 1. The left signed 16-bit little-endian motor value is negate
 the motor is mirrored. The bridge sends keepalives every 250 ms and forces zero if
 `/cmd_vel` is silent for 500 ms.
 
-The Pi sends H.264 camera video through MediaMTX. Visual SLAM, guided reinforcement learning, power monitoring, encoders, temperature and vibration are planned features.
+The Pi sends H.264 camera video through MediaMTX. The Visual SLAM view starts an OpenCV reader and displays sparse landmarks and the camera trajectory. See [mapping setup and calibration](../src/mbot_ranger_teleop/README.md#start-visual-mapping). Guided reinforcement learning and system health sensing are planned features.

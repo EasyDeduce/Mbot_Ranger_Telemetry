@@ -305,6 +305,7 @@
     if(state.autonomyMode!=="none"&&state.autonomyMode!==name)stopAutonomy();
     else if(state.autonomyMode==="none"&&!["control","replay"].includes(name))emergencyStop();
     document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===`view-${name}`));
+    if (name === "replay" && !replayJoystick) replayJoystick = attachJoy("replay-joy-zone");
     document.querySelectorAll(".nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
     const titles={control:"Controller",replay:"Path replay",line:"Line follower",avoid:"Obstacle avoidance",analytics:"Data analytics",vslam:"Visual SLAM",learning:"Guided learning"};
     $("page-title").textContent=titles[name]||"Ranger";
@@ -320,7 +321,11 @@
     if(state.connected) controlSource.publish(new ROSLIB.Message({data:source}));
     $("source-screen").classList.toggle("active",source==="web");
     $("source-badge").textContent=source==="web"?"SCREEN STICK":source==="auto"?"AUTONOMY":"NO INPUT";
-    ["pad","replay-pad"].forEach(id=>{$(id).style.pointerEvents=source==="web"?"auto":"none";$(id).style.opacity=source==="web"?"1":".35"});
+    const joystickEnabled = source === "web" && !state.replay;
+    for (const id of ["joy-zone", "replay-joy-zone"]) {
+      $(id).inert = !joystickEnabled;
+      $(id).style.opacity = joystickEnabled ? "1" : ".35";
+    }
     if(source!=="web") { state.stick={x:0,y:0}; state.keys.clear(); }
     return true;
   }
@@ -351,8 +356,21 @@
     if(lin||ang){state.zeroTicks=ZERO_TICKS;sendTwist(lin,ang)}else if(state.zeroTicks>0){state.zeroTicks--;sendTwist(0,0)}
   },PUBLISH_MS);
 
-  function attachJoy(zoneId,padId){const zone=$(zoneId);const joy=nipplejs.create({zone:zone,mode:"static",position:{left:"50%",top:"50%"},color:"#22231f",size:164});joy.on("move",(_,d)=>{const mag=Math.min(d.distance/82,1);state.stick={x:d.vector.x*mag,y:d.vector.y*mag}});joy.on("end",()=>{state.stick={x:0,y:0};});}
-  attachJoy("joy-zone","pad"); attachJoy("replay-joy-zone","replay-pad");
+  function attachJoy(zoneId) {
+    const joy = nipplejs.create({
+      zone: $(zoneId), mode: "static", position: {left:"50%", top:"50%"},
+      dynamicPage: true, color: "#22231f", size: 164
+    });
+    joy.on("move", (_, data) => {
+      if (state.source !== "web" || state.replay) return;
+      const magnitude = Math.min(data.distance / 82, 1);
+      state.stick = {x:data.vector.x * magnitude, y:data.vector.y * magnitude};
+    });
+    joy.on("end", () => { state.stick = {x:0, y:0}; });
+    return joy;
+  }
+  attachJoy("joy-zone");
+  let replayJoystick = null;
   window.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();emergencyStop();return}const k=e.key.length===1?e.key.toLowerCase():e.key;if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","w","a","s","d"].includes(k)){e.preventDefault();state.keys.add(k)}});
   window.addEventListener("keyup",e=>state.keys.delete(e.key.length===1?e.key.toLowerCase():e.key));
   $("stop").addEventListener("click",emergencyStop);
